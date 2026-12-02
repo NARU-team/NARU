@@ -23,6 +23,9 @@ object Alternatives {
     /** 근사 평균 속도 km/h (제안값) */
     const val AVERAGE_KMH = 40.0
 
+    /** 지도의 바람(이동 사유) 범위 원 반경. 기상청 단기예보 격자(5km)의 절반 — 그 격자 하나의 예보라는 뜻 */
+    const val WIND_AREA_RADIUS_M = 2_500.0
+
     /** 지금 장소(근처 야영장으로 고른 곳이면 그 id)는 빼고 가까운 순 3곳 */
     fun pick(places: List<NearbyPlace>, currentPlaceId: String?): List<NearbyPlace> =
         places.filter { it.id != currentPlaceId }.sortedBy { it.distanceKm }.take(MAX_PLACES)

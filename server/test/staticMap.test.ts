@@ -32,3 +32,10 @@ test("places 파싱: 잘못된 항목은 버린다", () => {
   ]);
   assert.deepEqual(parsePlaces(null), []);
 });
+
+test("level을 주면 중심·레벨 고정, 마커 없음", () => {
+  const url = new URL(staticMapUrl({ here: { lat: 36.5, lon: 126.33 }, places: [{ lat: 36.6, lon: 126.4 }], width: 400, height: 300, level: 12 }));
+  assert.equal(url.searchParams.get("center"), "126.33,36.5");
+  assert.equal(url.searchParams.get("level"), "12");
+  assert.equal(url.searchParams.getAll("markers").length, 0);
+});

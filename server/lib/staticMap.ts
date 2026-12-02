@@ -22,6 +22,8 @@ export interface StaticMapRequest {
   places: LatLon[];
   width: number;
   height: number;
+  /** 주면 here를 중심으로 이 레벨로 그리고 마커는 넣지 않는다 (앱이 마커·점선·원을 직접 그림) */
+  level?: number;
 }
 
 /** 요청 → 네이버 Static Map URL. 지금 위치는 주황 기본 마커, 후보는 파란 번호 마커(1~3) */
@@ -34,6 +36,11 @@ export function staticMapUrl(req: StaticMapRequest): string {
     format: "png",
   });
   const pos = (p: LatLon) => `${p.lon} ${p.lat}`;
+  if (req.level !== undefined) {
+    params.set("center", `${req.here.lon},${req.here.lat}`);
+    params.set("level", String(Math.max(1, Math.min(20, Math.round(req.level)))));
+    return `${STATIC_MAP_ENDPOINT}?${params}`;
+  }
   params.append("markers", `type:d|size:mid|color:0xF26B21|pos:${pos(req.here)}`);
   req.places.slice(0, STATIC_MAP_LIMITS.maxPlaces).forEach((p, i) => {
     params.append("markers", `type:n|size:mid|color:0x1A73E8|label:${i + 1}|pos:${pos(p)}`);

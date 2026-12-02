@@ -15,11 +15,11 @@ import java.net.URL
  */
 class StaticMapLoader(private val baseUrl: String) {
 
-    suspend fun load(origin: LatLng, places: List<NearbyPlace>, width: Int, height: Int): Bitmap? =
+    /** [origin] 중심, [level] 고정. 마커는 앱이 그린다 ([MapProjection]) */
+    suspend fun load(origin: LatLng, level: Int, width: Int, height: Int): Bitmap? =
         if (baseUrl.isBlank()) null else withContext(Dispatchers.IO) {
-            val placesParam = places.joinToString(";") { "${it.lat},${it.lon}" }
             val url = "${baseUrl.trimEnd('/')}/api/staticmap?lat=${origin.lat}&lon=${origin.lon}" +
-                "&places=$placesParam&w=$width&h=$height"
+                "&level=$level&w=$width&h=$height"
             try {
                 val c = URL(url).openConnection() as HttpURLConnection
                 try {

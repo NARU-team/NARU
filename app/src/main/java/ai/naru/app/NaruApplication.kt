@@ -28,6 +28,8 @@ import ai.naru.app.session.SessionOwnershipManager
 import ai.naru.app.vehicle.FakeVehicleGateway
 import ai.naru.app.vehicle.PleosVehicleGateway
 import ai.naru.app.vehicle.ReadOnlyCarPropertyManagerProvider
+import ai.naru.app.vehicle.UserFeatureVehicleGateway
+import ai.naru.app.vehicle.UserFeatures
 import ai.naru.app.vehicle.VehicleGateway
 import android.app.Application
 import kotlinx.coroutines.CoroutineScope
@@ -47,9 +49,13 @@ class NaruApplication : Application() {
     /**
      * Pleos 차량 서비스가 있으면(Pleos 에뮬레이터·실차) 실제 차량, 없으면(일반 에뮬레이터·기기) Fake를 쓴다.
      */
-    val vehicleGateway: VehicleGateway by lazy {
+    /** 감싸기 전 차량 연결. 디버그 패널(Fake 조작)과 AAOS 직접 읽기에만 쓴다 */
+    val rawVehicleGateway: VehicleGateway by lazy {
         if (PleosVehicleGateway.isAvailable(this)) PleosVehicleGateway(this) else FakeVehicleGateway()
     }
+
+    /** 처음 시작하기에서 사용자가 끈 기능(온도·조명)은 "미지원"처럼 보이게 감싼다 (이슈 #81). 차박·쉼표 모두 이걸 쓴다 */
+    val vehicleGateway: VehicleGateway by lazy { UserFeatureVehicleGateway(rawVehicleGateway) { userFeatures } }
 
     /** 쉼표 모드가 차박 모드와 같은 실제/Fake 차량 연결을 사용하도록 하는 어댑터. */
     val commaVehicleRepository: VehicleRepository by lazy {
@@ -59,7 +65,7 @@ class NaruApplication : Application() {
     /** 기존 AAOS 연결을 소유하지 않고 쉼표 충전 상태를 읽기만 한다. */
     val commaChargingSource: CommaChargingSource by lazy {
         AaosCommaChargingSource(
-            manager = (vehicleGateway as? ReadOnlyCarPropertyManagerProvider)
+            manager = (rawVehicleGateway as? ReadOnlyCarPropertyManagerProvider)
                 ?.readOnlyCarPropertyManager,
             applicationScope = applicationScope,
         )
@@ -99,9 +105,27 @@ class NaruApplication : Application() {
         get() = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_ONBOARDING, false)
         set(value) = getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ONBOARDING, value).apply()
 
+    /** 처음 시작하기 토글 (온도·실내 조명·배터리 알림). 처음엔 모두 켜짐 */
+    var userFeatures: UserFeatures
+        get() = getSharedPreferences(PREFS, MODE_PRIVATE).run {
+            UserFeatures(
+                temperature = getBoolean(KEY_FEATURE_TEMPERATURE, true),
+                light = getBoolean(KEY_FEATURE_LIGHT, true),
+                batteryAlert = getBoolean(KEY_FEATURE_BATTERY_ALERT, true),
+            )
+        }
+        set(value) = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_FEATURE_TEMPERATURE, value.temperature)
+            .putBoolean(KEY_FEATURE_LIGHT, value.light)
+            .putBoolean(KEY_FEATURE_BATTERY_ALERT, value.batteryAlert)
+            .apply()
+
     private companion object {
         const val PREFS = "naru_prefs"
         const val KEY_ONBOARDING = "onboarding_done"
+        const val KEY_FEATURE_TEMPERATURE = "feature_temperature"
+        const val KEY_FEATURE_LIGHT = "feature_light"
+        const val KEY_FEATURE_BATTERY_ALERT = "feature_battery_alert"
     }
 
     /** 차박 기록 (앱 내부 저장소 파일) */

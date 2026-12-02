@@ -277,6 +277,8 @@ class CampingViewModel(
     private val sessionOwnership: SessionOwnershipManager = SessionOwnershipManager(),
     /** 목적지를 차량 내비에 넘긴다 (이슈 #72) */
     private val routeLauncher: RouteLauncher = NoRouteLauncher,
+    /** 처음 시작하기의 배터리 알림 토글. 끄면 하한 경고도 하지 않는다 (이슈 #81, 유저 결정) */
+    private val batteryAlertEnabled: () -> Boolean = { true },
 ) : ViewModel() {
 
     private val nightPreparer = NightPreparer(vehicle)
@@ -933,6 +935,7 @@ class CampingViewModel(
     /** 밤 단계에서 배터리가 하한에 닿으면 경고와 함께 아침으로 넘긴다. */
     private fun checkBatteryLimit() {
         val state = _state.value
+        if (!batteryAlertEnabled()) return
         if (state.stage == CampingStage.NIGHT && !state.batteryWarned && NightRules.isBatteryAtLimit(state.batteryPercent)) {
             // 경고만 하고 계속 쉴지는 사용자가 고른다 (기획서 "배터리 하한 도달 시 경고", 피그마 v2 예외).
             // 자는 중일 수 있어 음성 안내도 한다 (네트워크·LLM 없이 고정 문장)

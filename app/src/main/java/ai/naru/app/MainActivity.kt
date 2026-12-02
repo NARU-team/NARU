@@ -92,11 +92,14 @@ private fun NaruApp(app: NaruApplication) {
                 location = app.locationGateway,
                 sessionOwnership = app.sessionOwnership,
                 routeLauncher = app.routeLauncher,
+                batteryAlertEnabled = { app.userFeatures.batteryAlert },
             ) } },
     )
 
     // 쉼표 모드 화면이 열려 있는지 (홈의 쉼표 [시작])
     var restOpen by rememberSaveable { mutableStateOf(false) }
+    // 홈 더보기 → 권한 설정 (처음 시작하기 화면을 다시 연다, 이슈 #81)
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
 
     val campingState by campingViewModel.state.collectAsStateWithLifecycle()
     val gleoAction by GleoCommaActionStore.actions.collectAsStateWithLifecycle()
@@ -153,8 +156,6 @@ private fun NaruApp(app: NaruApplication) {
     var locateAfterGrant by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         locationGranted = granted
-        app.onboardingDone = true
-        onboardingDone = true
         if (granted && locateAfterGrant) campingViewModel.locate()
         locateAfterGrant = false
     }
@@ -175,20 +176,21 @@ private fun NaruApp(app: NaruApplication) {
             // 세션이 없으면(대기) 홈, 있으면 차박 화면 (홈의 [시작]이 바로 차박을 시작한다, 이슈 #33)
             val state = campingState
             when {
+                // 처음 시작하기 (피그마 v3, 이슈 #81): 위치 토글은 권한 요청, 나머지 토글은 기능 사용 여부.
+                // [계속]은 고른 토글을 저장하고, [나중에]·뒤로가기는 저장하지 않고(모두 켜짐 그대로) 넘어간다
                 !onboardingDone -> OnboardingScreen(
                     locationGranted = locationGranted,
+                    onRequestLocation = { requestLocation(false) },
                     onLater = {
                         app.onboardingDone = true
                         onboardingDone = true
                     },
-                    onContinue = {
-                        if (locationGranted) {
-                            app.onboardingDone = true
-                            onboardingDone = true
-                        } else {
-                            requestLocation(false)
-                        }
+                    onContinue = { features ->
+                        app.userFeatures = features
+                        app.onboardingDone = true
+                        onboardingDone = true
                     },
+                    initialFeatures = app.userFeatures,
                     modifier = Modifier.weight(1f),
                 )
                 state.waitingForPark -> ParkRequiredScreen(
@@ -204,6 +206,18 @@ private fun NaruApp(app: NaruApplication) {
                     modifier = Modifier.weight(1f),
                 )
                 // 쉼표 모드: 홈 [시작] → 쉼표 설정부터. 쉼표에서 나가면 홈으로 (팀원 comma-demo)
+                settingsOpen && state.stage == CampingStage.IDLE -> OnboardingScreen(
+                    title = "권한 설정",
+                    locationGranted = locationGranted,
+                    onRequestLocation = { requestLocation(false) },
+                    onLater = { settingsOpen = false },
+                    onContinue = { features ->
+                        app.userFeatures = features
+                        settingsOpen = false
+                    },
+                    initialFeatures = app.userFeatures,
+                    modifier = Modifier.weight(1f),
+                )
                 restOpen && state.stage == CampingStage.IDLE -> Box(modifier = Modifier.weight(1f)) {
                     NARUTheme(darkTheme = false, dynamicColor = false) {
                         val restViewModel: RestViewModel = viewModel()
@@ -223,6 +237,7 @@ private fun NaruApp(app: NaruApplication) {
                     ),
                     onStartCamping = campingViewModel::start,
                     onStartRest = { restOpen = true },
+                    onOpenSettings = { settingsOpen = true },
                     onDismissMessage = campingViewModel::dismissMessage,
                     onShown = campingViewModel::refreshHomeStatus,
                     modifier = Modifier.weight(1f),
@@ -378,7 +393,7 @@ private fun NaruApp(app: NaruApplication) {
         // 개발용 패널은 화면 위에 띄운다 (자리를 차지하면 피그마 높이가 줄어 카드 아래가 잘렸음)
         if (BuildConfig.DEBUG) {
             VehicleDebugPanel(
-                fake = app.vehicleGateway as? FakeVehicleGateway,
+                fake = app.rawVehicleGateway as? FakeVehicleGateway,
                 onSimulateWakeTime = campingViewModel::simulateWakeTime,
                 onAddSampleRecords = campingViewModel::addSampleRecords,
                 onLoadDemoRecords = campingViewModel::loadDemoRecords,

@@ -24,19 +24,25 @@ data class NaruColors(
     val textSecondary: Color = Color(0xFF3A3B3E),
     /** 출처, 하단 안내 문구, 캡션 */
     val textTertiary: Color = Color(0xFF67686B),
+    /** 카드 설명, 하단 안내 (피그마 v3: #131417 64%, 이슈 #81) */
+    val textDescription: Color = Color(0xA3131417),
     /** 주요 버튼 ("밤 분위기 고르기", "차박 종료") */
     val primaryButton: Color = Color(0xFF44464E),
     val onPrimaryButton: Color = Color(0xFFFFFFFF),
     /** 보조 버튼, 정보 칩 */
     val secondaryButton: Color = Color(0xFFEAEDF3),
+    /** 보조 버튼 "나중에" (피그마 v3 button/basic/enabled: #131417 5%) */
+    val basicButton: Color = Color(0x0D131417),
     /** 나루 추천 배지, 선택 테두리, 기상 링, 배터리 바 */
     val accent: Color = Color(0xFF0064FF),
     /** 선택된 행·선택된 카드 바탕 */
     val accentContainer: Color = Color(0xFFEBF3FF),
     /** 나루 제안 패널 바탕, 아이콘 원 */
     val accentSurface: Color = Color(0xFFF4F8FF),
-    /** 토글 켜짐 */
-    val toggleOn: Color = Color(0xFF02C265),
+    /** 토글 켜짐 (피그마 v3 ivi_switch: #0064FF, v2 초록에서 바뀜) */
+    val toggleOn: Color = Color(0xFF0064FF),
+    /** 토글 꺼짐 (피그마 v3 switch/off: #131417 30%) */
+    val toggleOff: Color = Color(0x4D131417),
     /** 주의 카드 (이동 권장, 조회 실패) */
     val warningCard: Color = Color(0xFFFFF3F1),
     val warningBadge: Color = Color(0xFFF8E5E3),
@@ -44,8 +50,8 @@ data class NaruColors(
     val warningIconCircle: Color = Color(0xFFFFDDD7),
     /** 주의 카드 테두리, 주의 이름, 강한 바람 막대, 경고 팝업 아이콘 (피그마 v2 갱신) */
     val danger: Color = Color(0xFFF2453D),
-    /** 아이콘 원 (기본) */
-    val iconCircle: Color = Color(0xFFEAEDF3),
+    /** 아이콘 원 (기본, 피그마 v3 icon_chip) */
+    val iconCircle: Color = Color(0xFFEDEEF2),
     /** 세그먼트 버튼 바탕 */
     val segment: Color = Color(0xFFEBECEE),
     /** 진행 바 바탕 */
@@ -61,10 +67,10 @@ data class NaruColors(
     val morningBrush: Brush get() = Brush.horizontalGradient(listOf(morningBanner, morningBanner.copy(alpha = 0.45f)))
 }
 
-/** 모서리 (피그마: 카드·패널 약 20dp, 버튼 약 16dp, 칩·배지 알약) */
+/** 모서리 (피그마 v3: 카드 32px → 16, 버튼 32px → 16, 칩·배지 알약) */
 object NaruShapes {
     val panel = RoundedCornerShape(24.dp)
-    val card = RoundedCornerShape(20.dp)
+    val card = RoundedCornerShape(16.dp)
     val button = RoundedCornerShape(16.dp)
     val pill = RoundedCornerShape(percent = 50)
 }

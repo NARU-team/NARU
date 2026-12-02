@@ -63,31 +63,31 @@ private fun colorScheme(c: NaruColors) = lightColorScheme(
 private const val CAR_TEXT_SCALE = 1.35f
 
 /**
- * Asta Sans (42dot, SIL Open Font License 1.1). 피그마 디자인 글꼴.
- * 가변 글꼴 하나(res/font/asta_sans.ttf)에서 굵기별로 꺼내 쓴다. 정적 굵기 3개(7.7MB)보다 작다(5.8MB).
+ * Pretendard (orioncactus, SIL Open Font License 1.1). 피그마 v3 디자인 글꼴 (이슈 #81, 이전엔 Asta Sans).
+ * 가변 글꼴 하나(res/font/pretendard.ttf)에서 굵기별로 꺼내 쓴다. 굵기마다 파일을 넣는 것보다 작다.
  */
 @OptIn(ExperimentalTextApi::class) // FontVariation 설정 (minSdk 28이라 가변 글꼴 지원)
-private fun astaSans(weight: FontWeight) = Font(
-    R.font.asta_sans,
+private fun pretendard(weight: FontWeight) = Font(
+    R.font.pretendard,
     weight = weight,
     variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
 )
 
-val AstaSans = FontFamily(
-    astaSans(FontWeight.Normal),
-    astaSans(FontWeight.Medium),
-    astaSans(FontWeight.SemiBold),
-    astaSans(FontWeight.Bold),
+val Pretendard = FontFamily(
+    pretendard(FontWeight.Normal),
+    pretendard(FontWeight.Medium),
+    pretendard(FontWeight.SemiBold),
+    pretendard(FontWeight.Bold),
 )
 
 private fun TextStyle.scaled(scale: Float) = copy(
-    fontFamily = AstaSans,
+    fontFamily = Pretendard,
     fontSize = fontSize * scale,
     lineHeight = lineHeight * scale,
 )
 
 /**
- * 글자 계층. 크기는 **피그마 단위** 값이다 ([FigmaFrame] 안에서는 그대로, 밖의 옛 화면은 차량용 배율을 곱한다).
+ * 글자 계층 (피그마 v3 = px ÷ 2, 이슈 #81). 크기는 **피그마 단위** 값이다 ([FigmaFrame] 안에서는 그대로, 밖의 옛 화면은 차량용 배율을 곱한다).
  * - headlineLarge: 카드 큰 값 (06:50, 만조 02:14)
  * - headlineMedium: 화면 제목 ("오늘 밤은 다른 곳을 권해요")
  * - titleLarge: 단계 헤더 ("취침 준비 2/3"), 카드 강조 문장
@@ -101,15 +101,15 @@ private fun naruTypography(scale: Float) = Typography().run {
         displayMedium = displayMedium.copy(fontWeight = FontWeight.Bold).scaled(scale),
         displaySmall = displaySmall.copy(fontWeight = FontWeight.Bold).scaled(scale),
         headlineLarge = headlineLarge.copy(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold).scaled(scale),
-        headlineMedium = headlineMedium.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold).scaled(scale),
+        headlineMedium = headlineMedium.copy(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold).scaled(scale),
         headlineSmall = headlineSmall.copy(fontWeight = FontWeight.Bold).scaled(scale),
         titleLarge = titleLarge.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold).scaled(scale),
         titleMedium = titleMedium.copy(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold).scaled(scale),
         titleSmall = titleSmall.copy(fontWeight = FontWeight.SemiBold).scaled(scale),
         bodyLarge = bodyLarge.copy(fontSize = 14.sp, lineHeight = 20.sp).scaled(scale),
-        bodyMedium = bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp).scaled(scale),
+        bodyMedium = bodyMedium.copy(fontSize = 12.sp, lineHeight = 14.sp).scaled(scale),
         bodySmall = bodySmall.scaled(scale),
-        labelLarge = labelLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold).scaled(scale),
+        labelLarge = labelLarge.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold).scaled(scale),
         labelMedium = labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal).scaled(scale),
         labelSmall = labelSmall.scaled(scale),
     )

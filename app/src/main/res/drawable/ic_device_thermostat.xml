@@ -1,11 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Material Symbols "device_thermostat" (Outlined), Apache License 2.0, https://github.com/google/material-design-icons -->
+<!-- 피그마 v3 나루 전용 아이콘 "ic_naru_thermo" (이슈 #81). Pleos Iconography 규격(Outlined, 둥근 끝선·이음). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="960"
-    android:viewportHeight="960">
-    <group android:translateX="-0" android:translateY="960">
-        <path android:fillColor="#FF000000" android:pathData="M480-80q-83 0-141.5-58.5T280-280q0-48 21-89.5t59-70.5v-320q0-50 35-85t85-35q50 0 85 35t35 85v320q38 29 59 70.5t21 89.5q0 83-58.5 141.5T480-80Zm-40-440h80v-40h-40v-40h40v-80h-40v-40h40v-40q0-17-11.5-28.5T480-800q-17 0-28.5 11.5T440-760v240Z" />
-    </group>
+    android:viewportWidth="36"
+    android:viewportHeight="36">
+    <path
+        android:pathData="M15 7.5C15 6.70435 15.3161 5.94129 15.8787 5.37868C16.4413 4.81607 17.2044 4.5 18 4.5C18.7957 4.5 19.5587 4.81607 20.1213 5.37868C20.6839 5.94129 21 6.70435 21 7.5V21.375C22.1439 22.0354 23.0378 23.0548 23.5433 24.2751C24.0487 25.4953 24.1374 26.8483 23.7956 28.1241C23.4537 29.3999 22.7004 30.5272 21.6526 31.3313C20.6047 32.1353 19.3208 32.5712 18 32.5712C16.6792 32.5712 15.3953 32.1353 14.3474 31.3313C13.2996 30.5272 12.5463 29.3999 12.2044 28.1241C11.8626 26.8483 11.9513 25.4953 12.4567 24.2751C12.9622 23.0548 13.8562 22.0354 15 21.375V7.5Z"
+        android:strokeColor="#FF131417"
+        android:strokeWidth="3.06581"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M18 15V24.75"
+        android:strokeColor="#FF131417"
+        android:strokeWidth="3.06581"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 </vector>

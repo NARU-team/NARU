@@ -12,6 +12,8 @@ import androidx.compose.ui.res.vectorResource
 object NaruIcons {
     val Back: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_arrow_back)
     val Close: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_close)
+    /** 더보기 (홈 헤더 → 권한 설정, 이슈 #81) */
+    val More: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_more)
     val Check: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_check)
     val Info: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_info)
 

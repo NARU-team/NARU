@@ -14,7 +14,8 @@ const ENDPOINT = "https://apis.data.go.kr/B551011/GoCamping/locationBasedList";
 
 export const NEARBY_LIMITS = {
   radiusM: 20_000,
-  maxPlaces: 6,
+  /** 다른 곳 찾기가 날씨 범위(2.5km) 밖에서 3곳을 고를 수 있게 넉넉히 (이슈 #74) */
+  maxPlaces: 15,
 };
 
 export interface NearbyPlace {

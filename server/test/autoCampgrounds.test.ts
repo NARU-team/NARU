@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { districtOf, LICENSE_RECORDS, licenseOf, normalizeName, type LicenseRecord } from "../lib/autoCampgrounds.js";
-import { toNearby } from "../lib/camping.js";
+import { NEARBY_LIMITS, toNearby } from "../lib/camping.js";
 
 // 기준점: 추암오토캠핑장 (고캠핑 위경도)
 const BASE = { lat: 37.47708927522, lon: 129.15920194843 };
@@ -63,7 +63,7 @@ test("toNearby: 폐업·휴업은 빼고 다음으로 가까운 곳이 자리를
     item("2", "휴업캠핑장", 0.002),
     item("3", "인허가캠핑장", 0.003),
     item("4", "모르는캠핑장", 0.004),
-    ...[5, 6, 7, 8, 9].map((n) => item(String(n), `먼캠핑장${n}`, 0.01 * n)),
+    ...Array.from({ length: NEARBY_LIMITS.maxPlaces + 2 }, (_, i) => i + 5).map((n) => item(String(n), `먼캠핑장${n}`, 0.01 * n)),
   ];
   const licenses = [
     rec({ name: "폐업캠핑장", status: "CLOSED", lat: BASE.lat + 0.001 }),
@@ -71,7 +71,8 @@ test("toNearby: 폐업·휴업은 빼고 다음으로 가까운 곳이 자리를
     rec({ name: "인허가캠핑장", status: "OPEN", lat: BASE.lat + 0.003 }),
   ];
   const places = toNearby(items, BASE.lat, BASE.lon, licenses);
-  assert.deepEqual(places.map((p) => p.id), ["3", "4", "5", "6", "7", "8"], "6곳이 채워진다");
+  const expected = Array.from({ length: NEARBY_LIMITS.maxPlaces }, (_, i) => String(i + 3));
+  assert.deepEqual(places.map((p) => p.id), expected, `${NEARBY_LIMITS.maxPlaces}곳이 채워진다`);
   assert.equal(places[0].licensed, true);
   assert.equal(places[0].permission, "ALLOWED", "고캠핑 업종이 일반야영장이어도 인허가 영업 중이면 허용");
   assert.equal(places[1].licensed, false);

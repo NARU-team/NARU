@@ -535,7 +535,7 @@ class CampingViewModel(
                 ?: campPlace?.let { LatLng(it.lat, it.lon) }
             val places = origin?.let { siteRepository.nearby(it) }.orEmpty()
             if (_state.value.stage != CampingStage.ARRIVAL_CHECK || _state.value.alternatives == null) return@launch
-            val picked = Alternatives.pick(places, arrival.site.id.removePrefix(CAMP_SITE_PREFIX))
+            val picked = Alternatives.pick(places, arrival.site.id.removePrefix(CAMP_SITE_PREFIX), Alternatives.minDistanceKm(arrival.assessment))
             _state.update { it.copy(alternatives = AlternativesState(loading = false, origin = origin, places = picked)) }
         }
     }

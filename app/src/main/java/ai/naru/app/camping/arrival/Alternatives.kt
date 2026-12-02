@@ -26,9 +26,16 @@ object Alternatives {
     /** 지도의 바람(이동 사유) 범위 원 반경. 기상청 단기예보 격자(5km)의 절반 — 그 격자 하나의 예보라는 뜻 */
     const val WIND_AREA_RADIUS_M = 2_500.0
 
-    /** 지금 장소(근처 야영장으로 고른 곳이면 그 id)는 빼고 가까운 순 3곳 */
-    fun pick(places: List<NearbyPlace>, currentPlaceId: String?): List<NearbyPlace> =
-        places.filter { it.id != currentPlaceId }.sortedBy { it.distanceKm }.take(MAX_PLACES)
+    /** 지금 장소(근처 야영장으로 고른 곳이면 그 id)와 [minDistanceKm] 안쪽은 빼고 가까운 순 3곳 */
+    fun pick(places: List<NearbyPlace>, currentPlaceId: String?, minDistanceKm: Double = 0.0): List<NearbyPlace> =
+        places.filter { it.id != currentPlaceId && it.distanceKm > minDistanceKm }.sortedBy { it.distanceKm }.take(MAX_PLACES)
+
+    /**
+     * 날씨(바람·비·추위·만조)가 이유면 같은 예보 범위 안은 같은 날씨라 뺀다. 차박 금지는 장소 문제라 가까워도 된다.
+     */
+    fun minDistanceKm(assessment: ArrivalAssessment): Double =
+        if (assessment.reasons.firstOrNull { it.grade == ArrivalGrade.MOVE } == ArrivalReason.Prohibited) 0.0
+        else WIND_AREA_RADIUS_M / 1000
 
     /** 차로 걸리는 시간(분) 근사. 최소 1분 */
     fun driveMinutes(distanceKm: Double): Int =

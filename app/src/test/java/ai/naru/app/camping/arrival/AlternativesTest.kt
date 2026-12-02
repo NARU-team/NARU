@@ -17,6 +17,15 @@ class AlternativesTest {
     }
 
     @Test
+    fun `날씨가 이유면 2_5km 안은 빼고, 차박 금지면 가까워도 된다`() {
+        val places = listOf(place("a", 0.8), place("b", 1.2), place("c", 9.8), place("d", 3.0))
+        val wind = ArrivalAssessment(ArrivalGrade.MOVE, listOf(ArrivalReason.StrongWind))
+        val banned = ArrivalAssessment(ArrivalGrade.MOVE, listOf(ArrivalReason.Prohibited))
+        assertEquals(listOf("d", "c"), Alternatives.pick(places, null, Alternatives.minDistanceKm(wind)).map { it.id })
+        assertEquals(listOf("a", "b", "d"), Alternatives.pick(places, null, Alternatives.minDistanceKm(banned)).map { it.id })
+    }
+
+    @Test
     fun `소요 시간 근사 - 4_2km는 9분, 아주 가까워도 1분`() {
         assertEquals(9, Alternatives.driveMinutes(4.2))
         assertEquals(1, Alternatives.driveMinutes(0.0))

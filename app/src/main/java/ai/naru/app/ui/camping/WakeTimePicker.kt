@@ -39,7 +39,7 @@ import java.time.format.DateTimeFormatter
 private val hhmm: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
- * 기상 시각 직접 설정 팝업 (피그마 v2 "기상 시각 직접 설정"): 시·분·오전/오후 휠.
+ * 기상 시각 직접 설정 팝업 (피그마 v3 "취침 준비 - 기상 시간 정하기", 이슈 #92): 시·분·오전/오후 휠.
  * 휠은 위아래로 끌거나 위·아래 숫자를 눌러 바꾼다.
  */
 @Composable
@@ -76,7 +76,7 @@ fun WakeTimePickerDialog(initial: LocalTime, sunrise: LocalTime?, onConfirm: (Lo
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 NaruPrimaryButton(
-                    text = "이 시각에 깨우기",
+                    text = "이 시간에 깨우기",
                     onClick = { onConfirm(LocalTime.of((hour12 % 12) + if (pm == 1) 12 else 0, minute)) },
                     modifier = Modifier.weight(1f),
                 )

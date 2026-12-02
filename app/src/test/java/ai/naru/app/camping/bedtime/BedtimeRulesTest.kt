@@ -93,7 +93,7 @@ class BedtimeRulesV2Test {
     fun `나루 제안 문장`() {
         val rec = TemperatureRecommendation(21f, emptyList())
         org.junit.Assert.assertEquals(
-            "밤 최저 6°C라 21°C를 추천해요. 아침까지 배터리는 58~63% 남을 것으로 예상해요.",
+            "밤 최저 6°C라 21°C를 추천해요. 아침까지 배터리는 58~63% 남을 거예요.",
             BedtimeTexts.suggestion(6f, rec, ai.naru.app.camping.record.MorningForecast(58, 63, 3, false)),
         )
         org.junit.Assert.assertEquals("밤 최저 6°C라 21°C를 추천해요.", BedtimeTexts.suggestion(6f, rec, null))

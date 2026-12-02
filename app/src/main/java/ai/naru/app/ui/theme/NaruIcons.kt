@@ -39,6 +39,8 @@ object NaruIcons {
     val Tide: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_waves)
     val Location: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_location_on)
     val Warning: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_warning)
+    /** 채운 원 + 느낌표 (이동 권장 알약) */
+    val Error: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_error)
 
     /** 모드·테마 */
     val Tent: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_camping)

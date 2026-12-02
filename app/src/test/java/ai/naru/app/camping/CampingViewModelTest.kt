@@ -89,10 +89,23 @@ class CampingViewModelTest {
     private fun viewModel(vehicle: VehicleGateway = fake) =
         CampingViewModel(vehicle, sitesRepo, sound, alarm, narration, voice, records, intents, speech, locationFake, clock = { now })
 
+    /**
+     * 차량 위치가 시연 지역(서버가 알아보는 곳) 안에 있게 한다. 근처 야영장은 없음 → [start]하면 그 장소의 판정이 바로 나온다.
+     * (장소 직접 고르기 화면은 없앴다, 이슈 #89)
+     */
+    private fun arriveAt(type: PlaceType) {
+        val repo = DemoSiteRepository()
+        val site = runBlocking { repo.sites() }.first { it.placeType == type }
+        located = LocatedConditions(site, runBlocking { repo.conditions(site) })
+        nearbyResult = emptyList()
+        locationFake.location = LatLng(37.0, 127.0)
+        locationFake.permitted = true
+    }
+
     /** 숲 캠핑장에서 24°C로 밤을 시작하기 직전까지 진행한다. */
     private fun CampingViewModel.goToBedtime() {
+        arriveAt(PlaceType.FOREST)
         start()
-        selectSite(state.value.sites.first { it.placeType == PlaceType.FOREST })
         confirmArrival()
         adjustTemperature(4) // 22 → 24°C (0.5 단위)
     }
@@ -333,8 +346,8 @@ class CampingViewModelTest {
     fun `도착 판정 뒤 AI 멘트를 보여주고 읽는다`() {
         narration.reply = "숲 캠핑장은 정보 확인 단계예요."
         val vm = viewModel()
+        arriveAt(PlaceType.FOREST)
         vm.start()
-        vm.selectSite(vm.state.value.sites.first { it.placeType == PlaceType.FOREST })
 
         val shown = vm.state.value.narration!!
         assertEquals(NarrationMoment.ARRIVAL, shown.moment)
@@ -398,23 +411,31 @@ class CampingViewModelTest {
     }
 
     @Test
-    fun `장소를 고르면 조회 시각과 함께 판정을 보여주고, 장소 바꾸기로 다시 고른다`() {
+    fun `차량 위치로 장소를 찾으면 조회 시각과 함께 판정을 보여준다`() {
         val vm = viewModel()
+        arriveAt(PlaceType.FOREST)
         vm.start()
-        vm.selectSite(vm.state.value.sites.first { it.placeType == PlaceType.FOREST })
         assertEquals(now, vm.state.value.arrival?.fetchedAt)
         assertEquals(null, vm.state.value.loadingSite)
+    }
 
-        vm.changeSite()
-        assertEquals(null, vm.state.value.arrival)
+    @Test
+    fun `위치를 찾지 못하면 판정 없이 도착 단계에 머문다 (화면은 다시 찾기 안내)`() {
+        val vm = viewModel()
+        locationFake.permitted = true
+        locationFake.location = LatLng(37.0, 127.0)
+        located = null // 서버 실패
+        vm.start()
         assertEquals(CampingStage.ARRIVAL_CHECK, vm.state.value.stage)
+        assertEquals(false, vm.state.value.locating)
+        assertEquals(null, vm.state.value.arrival)
     }
 
     @Test
     fun `다시 시도는 한 번만 한다`() {
         val vm = viewModel()
+        arriveAt(PlaceType.FOREST)
         vm.start()
-        vm.selectSite(vm.state.value.sites.first())
         vm.retryConditions()
         assertEquals(true, vm.state.value.arrival?.retried)
         now = now.plusMinutes(1)
@@ -498,7 +519,6 @@ class CampingViewModelTest {
 
         // 다음 차박: 같은 숲(최저 6°C) → 지난번 24°C가 더웠으니 23°C 추천
         vm.start()
-        vm.selectSite(vm.state.value.sites.first { it.placeType == PlaceType.FOREST })
         vm.confirmArrival()
         assertEquals(23f, vm.state.value.bedtime?.recommendation?.celsius)
         assertEquals(ai.naru.app.camping.bedtime.FeedbackHint(24f, ai.naru.app.camping.bedtime.TempFeedback.HOT), vm.state.value.bedtime?.feedbackHint)
@@ -513,7 +533,7 @@ class CampingViewModelTest {
     )
 
     @Test
-    fun `위치 권한이 없으면 위치를 찾지 않고 시연 지역 고르기`() {
+    fun `위치 권한이 없으면 위치를 찾지 않고 다시 찾기 안내`() {
         val vm = viewModel()
         vm.start()
         assertEquals(0, locateCalls)
@@ -526,7 +546,7 @@ class CampingViewModelTest {
         locationFake.permitted = true
         locationFake.location = LatLng(36.5, 126.336)
         val vm = viewModel()
-        val beach = vm.state.value.sites.first { it.placeType == PlaceType.BEACH }
+        val beach = runBlocking { DemoSiteRepository().sites() }.first { it.placeType == PlaceType.BEACH }
         located = LocatedConditions(beach, hereConditions)
         vm.start()
         assertEquals(beach.id, vm.state.value.arrival?.site?.id)
@@ -562,17 +582,17 @@ class CampingViewModelTest {
         val repo = object : SiteRepository by DemoSiteRepository() {
             override suspend fun conditionsAt(location: LatLng): LocatedConditions? {
                 calls++
-                return if (calls == 1) located else gate.await()
+                return if (calls == 2) gate.await() else located
             }
         }
         val vm = CampingViewModel(fake, repo, sound, alarm, narration, voice, records, intents, speech, locationFake, clock = { now })
         vm.start()
         vm.locate() // 두 번째 조회 시작 (기다리는 중)
         assertEquals(true, vm.state.value.locating)
-        // 첫 결과를 보고 고른 상황을 만든다
-        vm.changeSite()
-        vm.selectSite(vm.state.value.sites.first { it.placeType == PlaceType.FOREST })
+        // 기다리는 동안 사용자가 근처 야영장을 고른다 (진행 중인 위치 조회는 취소된다)
+        vm.choosePlace(NearbyPlace("p1", "솔숲 오토캠핑장", null, PlaceType.FOREST, ai.naru.app.camping.arrival.CampingPermission.ALLOWED, emptyList(), 1.0, 37.0, 127.0))
         val chosen = vm.state.value.arrival?.site?.id
+        assertEquals(true, chosen != null)
         gate.complete(null) // 늦게 끝남
         assertEquals(chosen, vm.state.value.arrival?.site?.id)
         assertEquals(false, vm.state.value.locating)

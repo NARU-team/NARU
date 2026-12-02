@@ -33,7 +33,7 @@ class ArrivalPresenterTest {
         assertEquals("차박 허용 여부를 확인해 주세요", p.title)
         assertEquals("현장 안내판에서 확인할 수 있어요", p.subtitle)
         assertEquals("현장 확인 후 계속", p.buttons.confirmText)
-        assertEquals("차박 허용 여부를 찾지 못했어요", p.cards[2].value)
+        assertEquals("차박해도 되는지 찾지 못했어요", p.cards[2].value)
     }
 
     @Test
@@ -59,7 +59,7 @@ class ArrivalPresenterTest {
         assertEquals("일부 정보를 불러오지 못했어요", first.title)
         assertEquals("날씨는 한 번 더 불러올 수 있어요", first.subtitle)
         assertEquals(ArrivalButtons("취침 준비하기", confirmIsPrimary = false, showRetry = true), first.buttons)
-        assertEquals("조회 실패", first.cards[0].value)
+        assertEquals("못 불러왔어요", first.cards[0].value)
 
         val again = present(forest, SiteConditions(null, null), retried = true)
         assertEquals(ArrivalButtons("취침 준비하기", confirmIsPrimary = true, showRetry = false), again.buttons)
@@ -146,9 +146,9 @@ class ArrivalPresenterTest {
     fun `이용 정보는 시설을 목록으로, 허용 여부는 현장 확인 안내로`() {
         val allowed = present(beach, SiteConditions(calm, listOf())).cards[2].detail as ArrivalCardDetail.Checklist
         assertEquals(listOf("화장실", "샤워장"), allowed.items)
-        assertEquals("오늘 밤 이용 여부는 현장 확인", allowed.pill)
+        assertEquals("오늘 밤 이용은 현장에서 확인", allowed.pill)
         val unknownSite = forest.copy(permission = CampingPermission.UNKNOWN)
         val unknown = present(unknownSite, SiteConditions(calm, null)).cards[2].detail as ArrivalCardDetail.Checklist
-        assertEquals("차박 허용 여부는 안내판 확인", unknown.pill)
+        assertEquals("안내판에서 차박 가능 여부 확인", unknown.pill)
     }
 }

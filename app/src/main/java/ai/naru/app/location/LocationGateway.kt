@@ -15,7 +15,7 @@ data class LatLng(val lat: Double, val lon: Double)
 
 /**
  * 차량 위치. 화면·ViewModel은 이 인터페이스만 안다 (이슈 #44).
- * 위치를 못 쓰면(미지원·권한 없음·null) null → 시연 지역 고르기로 대체 (AGENTS.md 4장).
+ * 위치를 못 쓰면(미지원·권한 없음·null) null → "위치를 확인하지 못했어요" + [다시 찾기] (AGENTS.md 4장, 이슈 #89).
  */
 interface LocationGateway {
     /** 위치 권한이 있는지 (없으면 화면이 권한을 요청한다) */

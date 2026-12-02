@@ -4,7 +4,8 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 /**
- * 도착 안내 화면에 보여줄 문구 (피그마 v2 "도착 안내 1/3" 4가지, 이슈 #35).
+ * 도착 안내 화면에 보여줄 문구 (피그마 v3 "도착 안내 1/3" 4가지, 이슈 #35 → v3 #87).
+ * 카드 라벨에 "(주의)" 같은 꼬리를 붙이지 않는다: 주의·실패는 카드 색([ArrivalCard.warning])으로 보여 준다 (v3).
  * 판정(등급·근거)은 [ArrivalRules]가 정하고, 여기서는 그 결과를 제목·배지·버튼·카드 문구로 바꾸기만 한다.
  * 규칙 기반 순수 함수라 단위 테스트한다. 장소의 안전이나 이용 가능을 보장하는 표현은 쓰지 않는다.
  */
@@ -131,10 +132,11 @@ object ArrivalPresenter {
             ArrivalStatus.LOOKUP_FAILED -> ArrivalButtons("취침 준비하기", confirmIsPrimary = retried, showRetry = !retried)
         }
 
+        // 피그마 v3 하단 문구. 불러오기 실패 화면은 피그마에 문구가 없지만 다시 시도가 한 번뿐임을 알린다
         val note = when (state) {
-            ArrivalStatus.INFO -> "조회 시점의 정보예요. 장소의 안전과 이용 가능 여부는 직접 확인해 주세요."
-            ArrivalStatus.LOOKUP_FAILED -> "다시 시도는 한 번만 해요. 장소의 안전과 이용 가능 여부는 직접 확인해 주세요."
-            else -> "나루는 조회한 정보만 알려 드려요. 장소의 안전과 이용 가능 여부는 직접 확인해 주세요."
+            ArrivalStatus.INFO, ArrivalStatus.CHECK -> "현장 상황은 직접 확인해 주세요"
+            ArrivalStatus.MOVE -> "여기서 쉴지는 직접 정해 주세요"
+            ArrivalStatus.LOOKUP_FAILED -> if (retried) "현장 상황은 직접 확인해 주세요" else "다시 불러오기는 한 번만 할 수 있어요"
         }
 
         val cards = listOf(
@@ -155,7 +157,7 @@ object ArrivalPresenter {
 
     private fun weatherCard(weather: NightWeather?, reasons: List<ArrivalReason>): ArrivalCard {
         if (weather == null) {
-            return ArrivalCard(ArrivalCardKind.WEATHER, "오늘 밤 날씨 (조회 실패)", "조회 실패", "연결을 확인한 뒤 다시 시도해 주세요", SOURCE_WEATHER, warning = true)
+            return ArrivalCard(ArrivalCardKind.WEATHER, "오늘 밤 날씨", "못 불러왔어요", "", SOURCE_WEATHER, warning = true)
         }
         val temp = weather.minTempC.formatTemp()
         val wind = weather.maxWindMs?.let { "바람 ${it.formatTemp()}m/s" }
@@ -165,7 +167,7 @@ object ArrivalPresenter {
             Precipitation.HEAVY_RAIN -> "강한 비 예보가 있어요"
         }
         val warn = reasons.any { it is ArrivalReason.StrongWind || it is ArrivalReason.HeavyRain || it is ArrivalReason.ExtremeCold }
-        val label = if (warn) "오늘 밤 날씨 (주의)" else "오늘 밤 날씨"
+        val label = "오늘 밤 날씨"
         return when {
             weather.strongWind -> ArrivalCard(
                 ArrivalCardKind.WEATHER, label,
@@ -215,7 +217,7 @@ object ArrivalPresenter {
 
     private fun tideCard(conditions: SiteConditions, reasons: List<ArrivalReason>, now: LocalTime?): ArrivalCard {
         val highs = conditions.highTides
-            ?: return ArrivalCard(ArrivalCardKind.TIDE, "내일 새벽 물때 (조회 실패)", "조회 실패", "연결을 확인한 뒤 다시 시도해 주세요", SOURCE_TIDE, warning = true)
+            ?: return ArrivalCard(ArrivalCardKind.TIDE, "내일 새벽 물때", "못 불러왔어요", "", SOURCE_TIDE, warning = true)
         val nightHigh = reasons.filterIsInstance<ArrivalReason.NightHighTide>().firstOrNull()?.at
         val shown = nightHigh ?: highs.firstOrNull()
             ?: return ArrivalCard(ArrivalCardKind.TIDE, "내일 새벽 물때", "만조 없음", "밤사이 만조가 없어요", SOURCE_TIDE, warning = false)
@@ -232,7 +234,7 @@ object ArrivalPresenter {
         val ordered = events.sortedBy { Math.floorMod(it.time.toSecondOfDay() - origin.toSecondOfDay(), 24 * 3600) }
         return ArrivalCard(
             ArrivalCardKind.TIDE,
-            if (nightHigh != null) "내일 새벽 물때 (주의)" else "내일 새벽 물때",
+            "내일 새벽 물때",
             "만조 ${shown.format(hhmm)}",
             desc,
             SOURCE_TIDE,
@@ -265,19 +267,19 @@ object ArrivalPresenter {
             CampingPermission.ALLOWED -> ArrivalCard(
                 ArrivalCardKind.USAGE, "이용 정보", if (camp) "등록된 자동차야영장" else "등록된 차박 장소",
                 listOfNotNull(facilities, "오늘 밤 이용 가능 여부는 현장에서 확인해 주세요").joinToString("\n"), source, warning = false,
-                detail = ArrivalCardDetail.Checklist(site.facilities, "오늘 밤 이용 여부는 현장 확인"),
+                detail = ArrivalCardDetail.Checklist(site.facilities, "오늘 밤 이용은 현장에서 확인"),
             )
             CampingPermission.UNKNOWN -> ArrivalCard(
-                ArrivalCardKind.USAGE, "이용 정보 (확인 필요)", if (camp) "차박 가능 여부를 확인해 주세요" else "차박 허용 여부를 찾지 못했어요",
+                ArrivalCardKind.USAGE, "이용 정보", if (camp) "차박 가능 여부를 확인해 주세요" else "차박해도 되는지 찾지 못했어요",
                 listOfNotNull(if (camp) "등록된 야영장이지만 자동차야영장은 아니에요" else "현장 안내판을 확인해 주세요", facilities).joinToString("\n"),
                 source, warning = false,
                 detail = ArrivalCardDetail.Checklist(
                     site.facilities,
-                    if (camp) "자동차야영장이 아니라 현장 확인 필요" else "차박 허용 여부는 안내판 확인",
+                    if (camp) "자동차야영장이 아니라 현장 확인 필요" else "안내판에서 차박 가능 여부 확인",
                 ),
             )
             CampingPermission.PROHIBITED -> ArrivalCard(
-                ArrivalCardKind.USAGE, "이용 정보 (주의)", "차박 금지 장소예요",
+                ArrivalCardKind.USAGE, "이용 정보", "차박 금지 장소예요",
                 "다른 장소로 이동해 주세요", source, warning = true,
             )
         }

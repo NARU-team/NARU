@@ -320,7 +320,7 @@ private fun ArrivalChoiceCard(
  * 그대로 쓴다 (유저가 카드째 내보낸 PNG에서 그림 부분만 잘라 냄). 카드 모서리는 [NaruCard]가 둥글게 자른다.
  */
 @Composable
-private fun PlaceArt(type: PlaceType) {
+internal fun PlaceArt(type: PlaceType, modifier: Modifier = Modifier.fillMaxWidth().height(PLACE_ART_HEIGHT)) {
     val art = when (type) {
         PlaceType.BEACH -> R.drawable.place_art_beach
         PlaceType.FOREST -> R.drawable.place_art_forest
@@ -330,7 +330,7 @@ private fun PlaceArt(type: PlaceType) {
         painter = painterResource(art),
         contentDescription = null,
         contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxWidth().height(PLACE_ART_HEIGHT),
+        modifier = modifier,
     )
 }
 

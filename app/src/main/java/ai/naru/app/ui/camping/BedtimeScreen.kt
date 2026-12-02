@@ -355,7 +355,10 @@ private fun ForecastRow(row: TempForecast, selected: Boolean) {
             text = "${row.celsius.formatTemp()}°C",
             style = if (selected) ForecastStrongStyle.copy(fontSize = 16.sp) else ForecastValueStyle,
             color = colors.text,
-            modifier = Modifier.width(45.dp),
+            // "22.5°C"(굵게 16)도 한 줄에 들어가는 폭. 0.5 단위 온도에서 줄이 바뀌었음 (이슈 #95)
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.width(TEMP_LABEL_WIDTH),
         )
         Box(modifier = Modifier.width(65.dp).height(8.dp).clip(NaruShapes.pill).background(BAR_TRACK)) {
             row.forecast?.let { f ->
@@ -433,6 +436,9 @@ internal const val GLEO_HINT = "Gleo에게 \"나루, 1도 올려 줘\"처럼 말
 
 private val PANEL_PADDING = PaddingValues(14.dp)
 private val CARD_GAP = 12.dp
+
+/** 온도별 아침 배터리 줄의 온도 칸 폭 */
+private val TEMP_LABEL_WIDTH = 60.dp
 
 /** 피그마 카드 폭 1124 : 440 */
 private const val TEMP_CARD_WEIGHT = 1124f

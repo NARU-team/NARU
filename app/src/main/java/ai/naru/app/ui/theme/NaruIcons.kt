@@ -14,6 +14,10 @@ object NaruIcons {
     val Close: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_close)
     /** 더보기 (홈 헤더 → 권한 설정, 이슈 #81) */
     val More: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_more)
+    /** 홈 헤더 "나루 ▾" 드롭다운 화살표 (이슈 #83) */
+    val CaretDown: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_caret_down)
+    /** Gleo 앱 아이콘. 색이 있는 아이콘이라 tint 없이(Color.Unspecified) 그린다 (이슈 #83) */
+    val Gleo: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_gleo)
     val Check: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_check)
     val Info: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_info)
 

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 피그마 v3 홈 헤더 "나루 ▾" 드롭다운 화살표 (ivi_title primary_button Icon) (이슈 #83). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="28"
+    android:viewportHeight="28">
+    <path
+        android:pathData="M21.5726 8.90945C22.851 8.90945 23.5436 10.4059 22.7161 11.3801L15.1409 20.2913C14.5419 20.996 13.4548 20.996 12.8558 20.2913L5.28057 11.3801C4.45292 10.4059 5.14565 8.90945 6.42412 8.90945H21.5726Z"
+        android:fillColor="#FF131417" />
+</vector>

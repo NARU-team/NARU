@@ -1,5 +1,6 @@
 package ai.naru.app.ui.home
 
+import ai.naru.app.R
 import ai.naru.app.camping.EndReason
 import ai.naru.app.camping.arrival.PlaceType
 import ai.naru.app.camping.bedtime.TempFeedback
@@ -7,17 +8,20 @@ import ai.naru.app.camping.morning.RestoreReport
 import ai.naru.app.camping.record.SessionRecord
 import ai.naru.app.ui.camping.RestoreSummary
 import ai.naru.app.ui.components.NaruCard
-import ai.naru.app.ui.components.NaruChip
-import ai.naru.app.ui.components.NaruIconButton
+import ai.naru.app.ui.components.NaruInfoPill
 import ai.naru.app.ui.components.NaruPrimaryButton
 import ai.naru.app.ui.components.NaruSecondaryButton
+import ai.naru.app.ui.components.NaruStatusPill
 import ai.naru.app.ui.theme.FigmaFrame
 import ai.naru.app.ui.theme.NaruIcons
 import ai.naru.app.ui.theme.NaruShapes
 import ai.naru.app.ui.theme.NaruSpacing
 import ai.naru.app.ui.theme.NaruTheme
-import androidx.compose.foundation.Canvas
+import ai.naru.app.ui.theme.Pretendard
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,23 +31,34 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.LocalDateTime
 import kotlin.math.roundToInt
 
@@ -62,7 +77,10 @@ data class HomeState(
     val restore: RestoreReport? = null,
 )
 
-/** 피그마 v2 "홈": 목적(모드)을 고르면 온도·조명·소리·알람을 한 번에 맞춘다 (이슈 #33). */
+/**
+ * 피그마 v3 "v3/홈/메인" (이슈 #83, 이전 v2 이슈 #33): 목적(모드)을 고르면 온도·조명·소리·알람을 한 번에 맞춘다.
+ * 값은 피그마 px ÷ 2 (나루 패널 1700×1184px → [FigmaFrame] 850×590).
+ */
 @Composable
 fun HomeScreen(
     state: HomeState,
@@ -72,61 +90,98 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     /** 홈이 보일 때마다 차량 상태 칩을 다시 읽는다 (앱 시작 직후에는 차량 서비스가 준비 전일 수 있음) */
     onShown: () -> Unit = {},
-    /** 헤더 오른쪽 더보기 → 권한 설정 (처음 시작하기 화면을 다시 연다, 이슈 #81) */
+    /** "나루 ▾" 메뉴 → 권한 설정 (처음 시작하기 화면을 다시 연다, 이슈 #81) */
     onOpenSettings: () -> Unit = {},
 ) {
     val colors = NaruTheme.colors
     LaunchedEffect(Unit) { onShown() }
-    // 1dp = 1 피그마 단위로 그린다 (Theme.kt FigmaFrame)
     FigmaFrame(modifier = modifier.fillMaxSize().background(colors.background)) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(NaruSpacing.panel),
-            verticalArrangement = Arrangement.spacedBy(NaruSpacing.gap),
+            modifier = Modifier.fillMaxSize().padding(horizontal = NaruSpacing.panel, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(SECTION_GAP),
         ) {
-            // 피그마 v3 홈 ivi_title의 suffix 버튼 자리(btn1, 피그마에선 숨김)에 더보기를 둔다. 피그마에 설정 화면이 없어 임의로 추가 (이슈 #81)
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(text = "나루", style = MaterialTheme.typography.titleMedium, color = colors.text, modifier = Modifier.weight(1f))
-                NaruIconButton(icon = NaruIcons.More, contentDescription = "권한 설정", onClick = onOpenSettings)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(text = "어떻게 쉬어 갈까요?", style = MaterialTheme.typography.headlineMedium, color = colors.text)
-                Text(
-                    text = "목적만 고르면 온도, 조명, 소리, 알람을 한 번에 맞춰 드려요.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textTertiary,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(NaruSpacing.small)) {
-                state.batteryPercent?.let { NaruChip("배터리 $it%", icon = NaruIcons.Battery) }
-                state.cabinTempC?.let { NaruChip("실내 ${it.roundToInt()}°C", icon = NaruIcons.Thermometer) }
-                state.outsideTempC?.let { NaruChip("실외 ${it.roundToInt()}°C", icon = NaruIcons.Wind) }
+            HomeHeader(onOpenSettings)
+            Text(text = "어떻게 쉬어 갈까요?", style = HomeTitleStyle, color = colors.text)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                state.batteryPercent?.let { NaruStatusPill("배터리 $it%", icon = NaruIcons.Battery) }
+                state.cabinTempC?.let { NaruStatusPill("실내 ${it.roundToInt()}°C", icon = NaruIcons.Thermometer) }
+                state.outsideTempC?.let { NaruStatusPill("실외 ${it.roundToInt()}°C", icon = NaruIcons.Wind) }
             }
 
             Notices(state, onDismissMessage)
 
-            Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
+            Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ModeCard(
-                    illustration = { RestIllustration() },
+                    art = R.drawable.home_art_rest,
                     label = "쉼표 모드",
                     title = "잠깐 쉬기",
-                    description = "15분에서 45분, 짧은 낮잠과 대기 시간",
-                    // 쉼표 모드(팀원 comma-demo를 ai.naru.app.comma로 옮김). 칩은 지어낸 기록 대신 고정 안내
+                    description = "짧은 낮잠으로 휴식 시간을 가져봐요",
+                    // 쉼표 기록이 없어 피그마 예시("지난번엔 30분 쉬었어요") 대신 고정 안내 (이슈 #83)
                     chip = "직접 설정해서 쉬기",
                     chipIcon = NaruIcons.Clock,
-                    startEnabled = true,
                     onStart = onStartRest,
                     modifier = Modifier.weight(1f),
                 )
                 ModeCard(
-                    illustration = { NightIllustration() },
+                    art = R.drawable.home_art_night,
                     label = "차박 모드",
                     title = "오늘 여기서 자기",
-                    description = "장소 확인부터 일출 기상까지 하룻밤",
+                    description = "장소 확인부터 기상까지 하룻밤을 쉬어봐요",
+                    // 홈에서는 장소 유형을 아직 몰라 피그마 예시("지금 해변에 있어요") 대신 지난 차박 기록 (이슈 #83)
                     chip = lastCampingText(state.lastRecord),
                     chipIcon = NaruIcons.Clock,
-                    startEnabled = true,
                     onStart = onStartCamping,
                     modifier = Modifier.weight(1f),
+                )
+            }
+            // 피그마 gleo_hint: Gleo에게 이렇게 말하면 된다는 예시 (누르는 동작 없음, Gleo 연동 PR #80)
+            NaruInfoPill(text = "“나루, 20분만 쉬게 해 줘”", icon = NaruIcons.Gleo, iconSize = 14, iconTint = null)
+        }
+    }
+}
+
+/**
+ * 피그마 v3 홈 ivi_title: 로고 40 + "나루 ▾"(20/26 SemiBold, 여백 8/4, 모서리 8, 화살표 14). 왼쪽 여백 20, 높이 40.
+ * ▾를 누르면 메뉴가 열린다. 피그마엔 메뉴 내용이 없어 "권한 설정"만 둔다 (이슈 #81·#83).
+ */
+@Composable
+private fun HomeHeader(onOpenSettings: () -> Unit) {
+    val colors = NaruTheme.colors
+    var menuOpen by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().height(40.dp).padding(start = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Image(painter = painterResource(R.drawable.naru_logo), contentDescription = "나루 로고", modifier = Modifier.size(40.dp))
+        Box {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.DropdownList) { menuOpen = true }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "나루",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.text,
+                )
+                Icon(NaruIcons.CaretDown, contentDescription = "메뉴", tint = colors.text, modifier = Modifier.size(14.dp))
+            }
+            DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+                shape = NaruShapes.card,
+                containerColor = colors.card,
+            ) {
+                DropdownMenuItem(
+                    text = { Text("권한 설정", style = MaterialTheme.typography.titleMedium, color = colors.text) },
+                    onClick = {
+                        menuOpen = false
+                        onOpenSettings()
+                    },
                 )
             }
         }
@@ -153,73 +208,46 @@ private fun Notices(state: HomeState, onDismissMessage: () -> Unit) {
     state.restore?.takeIf { it.needsManualCheck }?.let { RestoreSummary(it) }
 }
 
+/**
+ * 피그마 v3 홈 card: 흰 카드(모서리 16) · 위 그림 120(피그마 렌더링 PNG) · 아래 여백 18.
+ * 라벨 14/17 Medium 파랑 · 제목 28/36 Bold · 설명 12/14 · 아래 정보 알약 + [시작].
+ */
 @Composable
 private fun ModeCard(
-    illustration: @Composable () -> Unit,
+    @DrawableRes art: Int,
     label: String,
     title: String,
     description: String,
     chip: String?,
     chipIcon: ImageVector,
-    startEnabled: Boolean,
     onStart: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = NaruTheme.colors
     NaruCard(modifier = modifier.fillMaxHeight(), contentPadding = PaddingValues(0.dp)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // 피그마: 그림이 카드 높이의 약 40%. 창 비율이 달라도 비율을 유지한다
-            Box(modifier = Modifier.fillMaxWidth().weight(ILLUSTRATION_WEIGHT)) { illustration() }
+            // 그림은 노이즈·흐림 필터가 있어 벡터로 못 옮기고 피그마에서 렌더링한 PNG(782×240px)를 쓴다
+            Image(
+                painter = painterResource(art),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(ART_HEIGHT),
+            )
             Column(
-                modifier = Modifier.weight(1f - ILLUSTRATION_WEIGHT).padding(NaruSpacing.card),
+                modifier = Modifier.weight(1f).padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(text = label, style = MaterialTheme.typography.labelLarge, color = colors.accent)
-                Text(text = title, style = MaterialTheme.typography.headlineMedium, color = colors.text)
-                Text(text = description, style = MaterialTheme.typography.bodyMedium, color = colors.textTertiary)
+                Text(text = label, style = CardLabelStyle, color = colors.accent)
+                Text(text = title, style = CardTitleStyle, color = Color.Black)
+                Text(text = description, style = MaterialTheme.typography.bodyMedium, color = colors.textDescription)
                 Spacer(Modifier.weight(1f))
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    chip?.let { NaruChip(it, icon = chipIcon, modifier = Modifier.background(colors.background, NaruShapes.pill)) }
+                    chip?.let { NaruInfoPill(it, icon = chipIcon) }
                     Spacer(Modifier.weight(1f))
-                    NaruPrimaryButton(text = if (startEnabled) "시작" else "준비 중", onClick = onStart, enabled = startEnabled)
+                    NaruPrimaryButton(text = "시작", onClick = onStart)
                 }
             }
         }
-    }
-}
-
-/** 쉼표: 복숭아색 바탕 + 큰 해 + 흰 원 안의 시계 */
-@Composable
-private fun RestIllustration() {
-    Box(
-        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(PEACH, PEACH_LIGHT))),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier.align(Alignment.TopEnd).offset(x = 30.dp, y = (-20).dp).size(140.dp)
-                .clip(NaruShapes.pill).background(SUN),
-        )
-        Box(modifier = Modifier.size(72.dp).clip(NaruShapes.pill).background(Color.White), contentAlignment = Alignment.Center) {
-            Icon(NaruIcons.Clock, contentDescription = null, tint = NaruTheme.colors.text, modifier = Modifier.size(40.dp))
-        }
-    }
-}
-
-/** 차박: 남색 밤하늘 + 별 + 달 + 텐트 */
-@Composable
-private fun NightIllustration() {
-    val colors = NaruTheme.colors
-    Box(modifier = Modifier.fillMaxSize().background(colors.nightBrush), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            for ((fx, fy) in STARS) {
-                drawCircle(Color.White.copy(alpha = 0.85f), radius = 2.2f, center = Offset(size.width * fx, size.height * fy))
-            }
-        }
-        Box(
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 56.dp).size(48.dp)
-                .clip(NaruShapes.pill).background(colors.moon),
-        )
-        Icon(NaruIcons.Tent, contentDescription = null, tint = Color.White, modifier = Modifier.size(64.dp))
     }
 }
 
@@ -237,18 +265,22 @@ internal fun lastCampingText(record: SessionRecord?): String {
 
 private fun Float.formatTemp(): String = if (this % 1f == 0f) toInt().toString() else "%.1f".format(this)
 
-private const val ILLUSTRATION_WEIGHT = 0.36f
+/** 헤더·제목·상태·카드·Gleo 예시 사이 (피그마 28px) */
+private val SECTION_GAP = 14.dp
 
-private val PEACH = Color(0xFFFFE6CB)
-private val PEACH_LIGHT = Color(0xFFFFF3E8)
-private val SUN = Color(0xFFFFD2A6)
+/** 카드 위 그림 높이 (피그마 240px) */
+private val ART_HEIGHT = 120.dp
 
-/** 별 위치 (그림 크기에 대한 비율) */
-private val STARS = listOf(
-    0.16f to 0.28f, 0.28f to 0.66f, 0.42f to 0.2f, 0.57f to 0.52f, 0.72f to 0.14f, 0.86f to 0.6f, 0.08f to 0.82f,
-)
+/** 홈 큰 제목 (피그마 60/80px Bold) */
+private val HomeTitleStyle = TextStyle(fontFamily = Pretendard, fontSize = 30.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold)
 
-@Preview(widthDp = 1280, heightDp = 720)
+/** 카드 라벨 "쉼표 모드" (피그마 28/34px Medium) */
+private val CardLabelStyle = TextStyle(fontFamily = Pretendard, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
+
+/** 카드 제목 "잠깐 쉬기" (피그마 56/72px Bold) */
+private val CardTitleStyle = TextStyle(fontFamily = Pretendard, fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
+
+@Preview(widthDp = 850, heightDp = 590)
 @Composable
 private fun HomeScreenPreview() {
     NaruTheme {

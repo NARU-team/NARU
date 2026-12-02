@@ -24,6 +24,8 @@ data class NaruColors(
     val textSecondary: Color = Color(0xFF3A3B3E),
     /** 출처, 하단 안내 문구, 캡션 */
     val textTertiary: Color = Color(0xFF67686B),
+    /** 알약 글자 (피그마 v3: #131417 84%, 이슈 #83) */
+    val textStrong: Color = Color(0xD6131417),
     /** 카드 설명, 하단 안내 (피그마 v3: #131417 64%, 이슈 #81) */
     val textDescription: Color = Color(0xA3131417),
     /** 주요 버튼 ("밤 분위기 고르기", "차박 종료") */

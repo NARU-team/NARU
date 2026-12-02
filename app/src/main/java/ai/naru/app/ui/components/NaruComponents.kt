@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.width
@@ -139,7 +140,7 @@ fun NaruCard(
  * Compose 1.7에는 흐림·이동을 정하는 그림자 함수가 없어(dropShadow는 1.9부터) 안드로이드 Paint.setShadowLayer로 그린다.
  * setShadowLayer의 radius는 흐림의 절반 정도로 보인다(피그마 blur = CSS blur ≈ 시그마 2배).
  */
-fun Modifier.naruShadow(shape: Shape): Modifier = drawBehind {
+fun Modifier.naruShadow(shape: Shape, y: Dp = SHADOW_Y, blur: Dp = SHADOW_BLUR): Modifier = drawBehind {
     val outline = shape.createOutline(size, layoutDirection, this)
     val path = Path().apply { addOutline(outline) }
     drawIntoCanvas { canvas ->
@@ -147,7 +148,7 @@ fun Modifier.naruShadow(shape: Shape): Modifier = drawBehind {
         paint.asFrameworkPaint().apply {
             isAntiAlias = true
             color = android.graphics.Color.TRANSPARENT
-            setShadowLayer((SHADOW_BLUR / 2).toPx(), 0f, SHADOW_Y.toPx(), SHADOW_COLOR.toArgb())
+            setShadowLayer((blur / 2).toPx(), 0f, y.toPx(), SHADOW_COLOR.toArgb())
         }
         canvas.drawPath(path, paint)
     }
@@ -220,6 +221,48 @@ fun NaruChip(text: String, modifier: Modifier = Modifier, icon: ImageVector? = n
     ) {
         icon?.let { Icon(it, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp)) }
         Text(text = text, style = MaterialTheme.typography.labelMedium, color = colors.text)
+    }
+}
+
+/**
+ * 상태 알약 (피그마 v3 홈 status pill, 이슈 #83): 흰 바탕 + 그림자(y3·흐림6·검정 8%), 여백 10/6, 아이콘 16, 글자 13/17 Medium 검정 84%.
+ * 홈 위쪽의 "배터리 72%", "실내 26°C" 같은 차량 상태.
+ */
+@Composable
+fun NaruStatusPill(text: String, icon: ImageVector, modifier: Modifier = Modifier) {
+    val colors = NaruTheme.colors
+    Row(
+        modifier = modifier
+            .naruShadow(NaruShapes.pill, y = 3.dp, blur = 6.dp)
+            .clip(NaruShapes.pill)
+            .background(colors.card)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.text, modifier = Modifier.size(16.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium),
+            color = colors.textStrong,
+        )
+    }
+}
+
+/**
+ * 정보 알약 (피그마 v3 홈 카드 pill·gleo_hint, 이슈 #83): 검정 5% 바탕, 여백 10/6, 아이콘 16, 글자 12/14 검정 84%.
+ * [iconTint]가 null이면 아이콘 원래 색을 쓴다 (Gleo 앱 아이콘).
+ */
+@Composable
+fun NaruInfoPill(text: String, icon: ImageVector, modifier: Modifier = Modifier, iconSize: Int = 16, iconTint: Color? = NaruTheme.colors.text) {
+    val colors = NaruTheme.colors
+    Row(
+        modifier = modifier.clip(NaruShapes.pill).background(colors.basicButton).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (iconTint == null) 5.dp else 6.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = iconTint ?: Color.Unspecified, modifier = Modifier.size(iconSize.dp))
+        Text(text = text, style = MaterialTheme.typography.bodyMedium, color = colors.textStrong)
     }
 }
 

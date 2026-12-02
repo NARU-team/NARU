@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 피그마 v3 Pleos 앱 아이콘 "img_apps / Gleo AI" (홈 Gleo 예시 칩, 이슈 #83).
+     도형 그림자 필터는 VectorDrawable이 지원하지 않아 생략, 타원 방사 그라데이션은 원형으로 근사. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="14dp"
+    android:height="14dp"
+    android:viewportWidth="144"
+    android:viewportHeight="144">
+    <path
+        android:fillColor="#FF596BFF"
+        android:pathData="M41.14,0 H102.86 A41.14,41.14 0 0 1 144,41.14 V102.86 A41.14,41.14 0 0 1 102.86,144 H41.14 A41.14,41.14 0 0 1 0,102.86 V41.14 A41.14,41.14 0 0 1 41.14,0 Z" />
+    <group android:translateX="7.25" android:translateY="7.59">
+        <path android:pathData="M115.501 67.4083C115.501 93.7771 94.1245 115.153 67.7557 115.153C67.7134 115.153 67.671 115.153 67.6287 115.152V72.3741C67.6287 69.5614 69.9088 67.2813 72.7215 67.2813H115.5C115.5 67.3236 115.501 67.366 115.501 67.4083Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="radial" android:centerX="59.9896" android:centerY="56.0775" android:gradientRadius="63.3" android:startColor="#FFFFFFFF" android:endColor="#00FFFFFF" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M101.162 46.4746C104.684 42.9527 104.684 37.2425 101.162 33.7205C82.5382 15.0972 52.3439 15.0972 33.7205 33.7205C15.0972 52.3439 15.0972 82.5382 33.7205 101.162C37.2425 104.684 42.9527 104.684 46.4746 101.162C49.9966 97.6396 49.9966 91.9294 46.4746 88.4075C34.8952 76.828 34.8952 58.0541 46.4746 46.4746C58.0541 34.8952 76.828 34.8952 88.4075 46.4746C91.9294 49.9966 97.6396 49.9966 101.162 46.4746Z" android:fillType="evenOdd">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="68.1164" android:startY="29.4664" android:endX="50.3397" android:endY="101.743" android:startColor="#FFFFFFFF" android:endColor="#00FFFFFF" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M88.7756 46.5C100.355 58.0794 100.355 76.8534 88.7756 88.4328C77.1962 100.012 58.4222 100.012 46.8428 88.4328C43.3208 84.9109 37.6106 84.9109 34.0887 88.4328C30.5667 91.9548 30.5667 97.665 34.0887 101.187C52.712 119.81 82.9064 119.81 101.53 101.187C120.153 82.5636 120.153 52.3692 101.53 33.7459C98.0078 30.2239 92.2976 30.2239 88.7756 33.7459C85.2537 37.2678 85.2537 42.978 88.7756 46.5Z" android:fillType="evenOdd">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="93.6701" android:startY="54.2348" android:endX="92.7904" android:endY="138.884" android:startColor="#00FFFFFF" android:endColor="#FFFFFFFF" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M101.53 88.4332C98.0079 84.9112 92.2977 84.9112 88.7757 88.4332C77.1963 100.013 58.4223 100.013 46.8429 88.4332C43.3209 84.9112 37.6107 84.9112 34.0888 88.4332C30.5668 91.9551 30.5668 97.6653 34.0888 101.187C52.7121 119.811 82.9065 119.811 101.53 101.187C105.052 97.6653 105.052 91.9551 101.53 88.4332Z" android:fillType="evenOdd">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="82.4491" android:startY="87.3726" android:endX="47.2988" android:endY="99.2144" android:startColor="#00FFFFFF" android:endColor="#FFFFFFFF" />
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

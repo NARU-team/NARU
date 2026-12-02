@@ -38,6 +38,9 @@ fun VehicleDebugPanel(
     /** 데모 영상용 지난 기록으로 바꾸기 */
     onLoadDemoRecords: () -> Unit = {},
     onClearRecords: () -> Unit = {},
+    /** 시연용: 밤 바람 14m/s로 판정해 다른 곳 찾기를 보여 준다 (이슈 #72) */
+    forceStrongWind: Boolean = false,
+    onToggleStrongWind: () -> Unit = {},
 ) {
     Surface(
         modifier = modifier,
@@ -72,6 +75,7 @@ fun VehicleDebugPanel(
                 OutlinedButton(onClick = onAddSampleRecords) { Text("샘플 기록 추가") }
                 OutlinedButton(onClick = onLoadDemoRecords) { Text("시연 기록 넣기") }
                 OutlinedButton(onClick = onClearRecords) { Text("기록 지우기") }
+                OutlinedButton(onClick = onToggleStrongWind) { Text(if (forceStrongWind) "바람 강함 판정 끄기" else "바람 강함 판정 켜기") }
             }
         }
     }

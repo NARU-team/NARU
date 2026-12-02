@@ -1,0 +1,49 @@
+package ai.naru.app.camping.arrival
+
+import ai.naru.app.location.LatLng
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+/**
+ * "다른 곳 찾기" (이슈 #72): 도착 판정이 주의·이동 권장일 때 가까운 대안 장소 3곳.
+ * [origin]은 지도 중심(차량 위치). 못 구하면 null → 지도 없이 카드만.
+ */
+data class AlternativesState(
+    val loading: Boolean = true,
+    val origin: LatLng? = null,
+    val places: List<NearbyPlace> = emptyList(),
+)
+
+object Alternatives {
+    const val MAX_PLACES = 3
+
+    /** 직선거리 → 도로 거리 보정 (제안값, 실제 경로 API 없이 근사) */
+    const val ROAD_FACTOR = 1.3
+
+    /** 근사 평균 속도 km/h (제안값) */
+    const val AVERAGE_KMH = 40.0
+
+    /** 지금 장소(근처 야영장으로 고른 곳이면 그 id)는 빼고 가까운 순 3곳 */
+    fun pick(places: List<NearbyPlace>, currentPlaceId: String?): List<NearbyPlace> =
+        places.filter { it.id != currentPlaceId }.sortedBy { it.distanceKm }.take(MAX_PLACES)
+
+    /** 차로 걸리는 시간(분) 근사. 최소 1분 */
+    fun driveMinutes(distanceKm: Double): Int =
+        ceil(distanceKm * ROAD_FACTOR / AVERAGE_KMH * 60).toInt().coerceAtLeast(1)
+
+    /** 화면 위쪽 배지와 이유 한 줄. 판정 이유 중 가장 앞의 이동 권장 사유를 쓴다 */
+    fun reason(assessment: ArrivalAssessment, conditions: SiteConditions): Pair<String, String> {
+        val r = assessment.reasons.firstOrNull { it.grade == ArrivalGrade.MOVE }
+        return when (r) {
+            ArrivalReason.StrongWind -> {
+                val ms = conditions.weather?.maxWindMs?.roundToInt()
+                "바람 강함" to (if (ms != null) "지금 있는 곳은 밤새 바람이 ${ms}m/s까지 불어요." else "지금 있는 곳은 밤새 바람이 강해요.")
+            }
+            ArrivalReason.HeavyRain -> "비 많음" to "지금 있는 곳은 밤사이 비가 많이 와요."
+            is ArrivalReason.ExtremeCold -> "강추위" to "지금 있는 곳은 밤 최저 ${r.minTempC.roundToInt()}°C까지 내려가요."
+            is ArrivalReason.NightHighTide -> "밤 만조" to "지금 있는 곳은 밤 ${r.at}에 만조예요."
+            ArrivalReason.Prohibited -> "차박 금지" to "지금 있는 곳은 차박 금지 장소예요."
+            else -> "이동 권장" to "오늘 밤 지금 있는 곳은 권하지 않아요."
+        }
+    }
+}

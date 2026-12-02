@@ -72,6 +72,14 @@ class NaruApplication : Application() {
         if (BuildConfig.SERVER_URL.isNotBlank()) ServerSiteRepository(BuildConfig.SERVER_URL) else DemoSiteRepository()
     }
 
+    /** 다른 곳 찾기 지도 (이슈 #72). 서버가 없으면 지도 없이 카드만 */
+    val staticMapLoader: ai.naru.app.camping.arrival.StaticMapLoader by lazy {
+        ai.naru.app.camping.arrival.StaticMapLoader(BuildConfig.SERVER_URL)
+    }
+
+    /** 목적지를 Pleos 내비에 넘긴다 (이슈 #72) */
+    val routeLauncher: ai.naru.app.navi.RouteLauncher by lazy { ai.naru.app.navi.PleosRouteLauncher(this) }
+
     val nightSound: NightSound by lazy { AndroidNightSound(this) }
 
     val morningAlarm: MorningAlarm by lazy { AndroidMorningAlarm(this) }

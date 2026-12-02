@@ -9,6 +9,7 @@ import ai.naru.app.camping.intent.IntentRepository
 import ai.naru.app.camping.intent.PleosSpeechInput
 import ai.naru.app.camping.intent.SpeechInput
 import ai.naru.app.camping.morning.MorningAlarm
+import ai.naru.app.location.FixedLocationGateway
 import ai.naru.app.location.LocationGateway
 import ai.naru.app.location.PleosLocationGateway
 import ai.naru.app.camping.narration.NarrationRepository
@@ -97,8 +98,14 @@ class NaruApplication : Application() {
     val intentRepository: IntentRepository = DisabledIntent
 
 
-    /** 차량 위치 (Pleos FusedLocation, 이슈 #44) */
-    val locationGateway: LocationGateway by lazy { PleosLocationGateway(this) }
+    /**
+     * 차량 위치 (Pleos FusedLocation, 이슈 #44).
+     * 디버그 빌드는 시연 위치(몽산포)로 고정한다 (이슈 #88). `-PdemoLocation=false`면 실제 위치, 릴리스는 항상 실제 위치
+     */
+    val locationGateway: LocationGateway by lazy {
+        val real = PleosLocationGateway(this)
+        if (BuildConfig.DEMO_LOCATION) FixedLocationGateway(real, FixedLocationGateway.MONGSANPO) else real
+    }
 
     /** 처음 시작하기(권한 동의)를 봤는지. 앱 설정 저장소에 둔다 */
     var onboardingDone: Boolean

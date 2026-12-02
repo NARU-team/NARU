@@ -38,9 +38,13 @@ android {
         debug {
             buildConfigField("boolean", "DEMO_MODE",
                 providers.gradleProperty("commaDemoMode").orElse("true").get().toBoolean().toString())
+            // 시연 위치 고정(몽산포, 이슈 #88): 디버그는 기본 켬, -PdemoLocation=false로 실제 위치
+            buildConfigField("boolean", "DEMO_LOCATION",
+                providers.gradleProperty("demoLocation").orElse("true").get().toBoolean().toString())
         }
         release {
             buildConfigField("boolean", "DEMO_MODE", "false")
+            buildConfigField("boolean", "DEMO_LOCATION", "false")
         }
     }
 

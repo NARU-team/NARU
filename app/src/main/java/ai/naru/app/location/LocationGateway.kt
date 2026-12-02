@@ -36,6 +36,24 @@ class FakeLocationGateway(var location: LatLng? = null, var permitted: Boolean =
 }
 
 /**
+ * 시연 위치 고정 (디버그 빌드, 이슈 #88). 권한 확인은 실제 게이트웨이에 맡기고, 위치만 [fixed]로 바꾼다.
+ * 권한이 없으면 실제와 똑같이 null → 시연 지역 고르기로 대체된다 (AGENTS.md 4장).
+ * 에뮬레이터 GPS 설정에 기대지 않아 어느 에뮬레이터에서든 같은 곳으로 시연된다.
+ */
+class FixedLocationGateway(private val real: LocationGateway, private val fixed: LatLng) : LocationGateway {
+    override fun hasPermission() = real.hasPermission()
+    override suspend fun lastKnown(): LatLng? = if (real.hasPermission()) fixed else null
+
+    companion object {
+        /**
+         * 태안 몽산포자동차야영장. 조석 예보 지점 안흥(DT_0067)에서 20km 안이라 물때가 나오고,
+         * 근처 고캠핑 야영장이 모두 해변이다 (서버 조회로 확인, 2026-12-02).
+         */
+        val MONGSANPO = LatLng(36.6702272, 126.2884482)
+    }
+}
+
+/**
  * Pleos FusedLocation SDK (v1.1.3). isSupported → initialize → getLastKnownLocation.
  * getLastKnownLocation은 새로 계산하지 않고 마지막 위치를 준다 (null 가능).
  */

@@ -4,7 +4,7 @@ import { parsePlaces, staticMapUrl } from "../lib/staticMap.js";
 const TIMEOUT_MS = 5_000;
 
 /**
- * GET /api/staticmap?lat&lon&places=lat,lon;lat,lon&w&h — 다른 곳 찾기 지도 이미지 (이슈 #72)
+ * GET /api/staticmap?lat&lon&places=lat,lon;lat,lon&w&h[&level] — 다른 곳 찾기 지도 이미지 (이슈 #72)
  * → PNG. 키가 없거나 네이버 호출이 실패하면 503 (앱은 지도 없이 카드만 보여 준다)
  */
 export async function GET(request: Request): Promise<Response> {
@@ -23,6 +23,7 @@ export async function GET(request: Request): Promise<Response> {
     places: parsePlaces(url.searchParams.get("places")).filter((p) => inKorea(p.lat, p.lon)),
     width: Number(url.searchParams.get("w")) || 640,
     height: Number(url.searchParams.get("h")) || 480,
+    level: url.searchParams.has("level") ? Number(url.searchParams.get("level")) || undefined : undefined,
   });
   try {
     const res = await fetch(target, {

@@ -4,6 +4,15 @@ import ai.naru.app.camping.ArrivalState
 import ai.naru.app.camping.arrival.Alternatives
 import ai.naru.app.camping.arrival.AlternativesState
 import ai.naru.app.camping.arrival.NearbyPlace
+import ai.naru.app.camping.arrival.MapProjection
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import ai.naru.app.location.LatLng
 import ai.naru.app.ui.components.BadgeTone
 import ai.naru.app.ui.components.NaruBadge
@@ -49,13 +58,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** 지도 요청 크기(px). 서버가 scale=2로 받아 두 배 해상도 이미지가 온다 */
-private const val MAP_W = 560
-private const val MAP_H = 440
-
 /**
  * 피그마 v3 "다른 곳 찾기" (이슈 #72). 왼쪽 네이버 정적 지도, 오른쪽 후보 카드 3장.
- * 빠른 구현 우선: 점선 경로·바람 범위 원은 후속.
+ * 지도는 중심·레벨을 고정해 받고, 마커·점선(직선)·바람 원은 앱이 그린다.
  */
 @Composable
 internal fun AlternativesContent(
@@ -85,7 +90,7 @@ internal fun AlternativesContent(
             NaruBadge(badge, BadgeTone.WARNING, icon = NaruIcons.Wind)
         }
         Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
-            MapPanel(state, actions, Modifier.weight(1.3f).fillMaxHeight())
+            MapPanel(state, selected, "$badge 지역", actions, Modifier.weight(1.3f).fillMaxHeight())
             Column(modifier = Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(NaruSpacing.small)) {
                 if (state.loading) {
                     repeat(3) { NaruSkeleton(Modifier.fillMaxWidth().weight(1f)) }
@@ -107,31 +112,110 @@ internal fun AlternativesContent(
 }
 
 @Composable
-private fun MapPanel(state: AlternativesState, actions: ArrivalActions, modifier: Modifier) {
+private fun MapPanel(state: AlternativesState, selected: Int, legend: String, actions: ArrivalActions, modifier: Modifier) {
     val colors = NaruTheme.colors
-    var bitmap by remember(state.origin, state.places) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(state.origin, state.places) {
-        val origin: LatLng = state.origin ?: return@LaunchedEffect
-        if (state.loading) return@LaunchedEffect
-        bitmap = actions.loadMap(origin, state.places, MAP_W, MAP_H)
-    }
-    Box(modifier = modifier.clip(NaruShapes.card).background(colors.segment)) {
+    BoxWithConstraints(modifier = modifier.clip(NaruShapes.card).background(colors.segment)) {
+        // FigmaFrame 안이라 1dp = 1 지도 단위로 요청한다 (이미지와 그림 좌표가 1:1)
+        val w = maxWidth.value.toInt().coerceIn(1, 1024)
+        val h = maxHeight.value.toInt().coerceIn(1, 1024)
+        val origin = state.origin
+        val level = remember(origin, state.places, w, h) {
+            origin?.let { o -> MapProjection.fitLevel(o, state.places.map { LatLng(it.lat, it.lon) }, w, h, MAP_MARGIN) }
+        }
+        var bitmap by remember(origin, level, w, h) { mutableStateOf<Bitmap?>(null) }
+        LaunchedEffect(origin, level, w, h, state.loading) {
+            if (origin == null || level == null || state.loading) return@LaunchedEffect
+            bitmap = actions.loadMap(origin, level, w, h)
+        }
         bitmap?.let {
-            Image(it.asImageBitmap(), contentDescription = "근처 후보 지도", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Image(it.asImageBitmap(), contentDescription = "근처 후보 지도", contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
         } ?: Text(
-            text = if (state.loading) "지도를 불러오는 중…" else "지도 이미지 자리",
+            text = if (state.loading) "지도를 불러오는 중…" else "지도를 불러오지 못했어요",
             style = MaterialTheme.typography.labelMedium,
             color = colors.textTertiary,
             modifier = Modifier.align(Alignment.Center),
         )
+        if (origin != null && level != null && !state.loading) {
+            val cx = w / 2f
+            val cy = h / 2f
+            fun pos(p: NearbyPlace): Pair<Float, Float> {
+                val (dx, dy) = MapProjection.offset(origin, LatLng(p.lat, p.lon), level)
+                return (cx + dx).toFloat() to (cy + dy).toFloat()
+            }
+            val windRadius = (Alternatives.WIND_AREA_RADIUS_M / MapProjection.metersPerUnit(origin.lat, level)).toFloat()
+            val warning = colors.warningIcon
+            val accent = colors.accent
+            val target = state.places.getOrNull(selected)?.let(::pos)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val u = size.width / w // dp → px
+                val c = Offset(cx * u, cy * u)
+                drawCircle(warning.copy(alpha = 0.18f), radius = windRadius * u, center = c)
+                drawCircle(
+                    warning, radius = windRadius * u, center = c,
+                    style = Stroke(width = 1.5f * u, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f * u, 5f * u))),
+                )
+                target?.let { (tx, ty) ->
+                    drawLine(
+                        accent, start = c, end = Offset(tx * u, ty * u), strokeWidth = 3f * u, cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f * u, 7f * u)),
+                    )
+                }
+                drawCircle(Color.White, radius = 9f * u, center = c)
+                drawCircle(warning, radius = 6f * u, center = c)
+            }
+            MapLabel("지금 여기", null, Modifier.offset(x = (cx - 30).dp, y = (cy - 40).dp))
+            state.places.forEachIndexed { i, place ->
+                val (x, y) = pos(place)
+                val isSelected = i == selected
+                Row(
+                    modifier = Modifier.offset(x = (x - 14).dp, y = (y - 14).dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.size(28.dp).clip(CircleShape).background(Color.White).padding(2.dp)
+                            .clip(CircleShape).background(if (isSelected) accent else colors.primaryButton),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(text = "${i + 1}", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                    }
+                    val minutes = Alternatives.driveMinutes(place.distanceKm)
+                    MapLabel(if (isSelected) "${place.name} ${minutes}분" else "${minutes}분", if (isSelected) accent else null)
+                }
+            }
+        }
         Text(
             text = "반경 20km 안에서 찾았어요",
             style = MaterialTheme.typography.labelMedium,
             color = colors.textSecondary,
             modifier = Modifier.padding(12.dp).clip(NaruShapes.pill).background(colors.card).padding(horizontal = 10.dp, vertical = 4.dp),
         )
+        Row(
+            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).clip(NaruShapes.pill).background(colors.card)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(Modifier.size(10.dp).border(1.5.dp, colors.warningIcon, CircleShape))
+            Text(text = legend, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+        }
     }
 }
+
+@Composable
+private fun MapLabel(text: String, tint: Color?, modifier: Modifier = Modifier) {
+    val colors = NaruTheme.colors
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = tint ?: colors.text,
+        maxLines = 1,
+        modifier = modifier.clip(NaruShapes.pill).background(Color.White).padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+/** 지도 가장자리 여백. 번호 마커·칩이 잘리지 않게 */
+private const val MAP_MARGIN = 56
 
 @Composable
 private fun PlaceCard(number: Int, place: NearbyPlace, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {

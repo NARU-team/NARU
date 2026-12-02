@@ -81,7 +81,7 @@ data class ArrivalActions(
     /** 다른 곳 찾기 [N번으로 안내받기] */
     val onGuideTo: (NearbyPlace) -> Unit = {},
     /** 다른 곳 찾기 지도 이미지 (중계 서버 → 네이버 Static Map). 실패하면 null */
-    val loadMap: suspend (LatLng, List<NearbyPlace>, Int, Int) -> Bitmap? = { _, _, _, _ -> null },
+    val loadMap: suspend (LatLng, Int, Int, Int) -> Bitmap? = { _, _, _, _ -> null },
 )
 
 private val hhmm: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")

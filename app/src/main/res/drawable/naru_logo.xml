@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 피그마 v3 "최종 로고" (헤더 naru_logo, 이슈 #81). 80x80 검은 둥근 사각형(모서리 20) 위 흰 그라데이션 도형.
+     피그마의 기울인 사각형(rect+matrix)은 VectorDrawable이 기울이기를 지원하지 않아 꼭짓점 경로로 옮겼다(모서리 0.74 둥글림은 생략). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="40dp"
+    android:height="40dp"
+    android:viewportWidth="80"
+    android:viewportHeight="80">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M20,0 H60 A20,20 0 0 1 80,20 V60 A20,20 0 0 1 60,80 H20 A20,20 0 0 1 0,60 V20 A20,20 0 0 1 20,0 Z" />
+    <path android:pathData="M38.4480,53.3709 L28.0218,36.1305 L55.8541,36.1305 L66.2803,53.3709 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="33.2349" android:startY="44.7507" android:endX="53.6141" android:endY="32.4264" android:startColor="#FFFFFFFF" android:endColor="#00FFFFFF" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M13.3335,48.1846 L28.4642,35.9111 L56.2965,35.9111 L41.1658,48.1846 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="20.8988" android:startY="42.0479" android:endX="31.9444" android:endY="55.6647" android:startColor="#FFFFFFFF" android:endColor="#00FFFFFF" />
+        </aapt:attr>
+    </path>
+    <group android:translateY="20.17">
+        <path android:pathData="M15.9769 10.9341C15.9769 10.5836 16.5484 10.2331 17.1199 10.2331L63.6024 10.2331C64.1968 10.2331 64.4387 10.6101 64.0734 10.9672L45.1181 29.4936C44.8963 29.7104 44.508 29.8549 44.1471 29.8549L16.6198 29.8548C16.2388 29.8548 15.9769 29.6942 15.9769 29.4605L15.9769 10.9341Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="55.0937" android:startY="7.6258" android:endX="48.9297" android:endY="30.6302" android:startColor="#FFFFFFFF" android:endColor="#00FFFFFF" />
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

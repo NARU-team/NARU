@@ -1,11 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Material Symbols "location_on" (Outlined), Apache License 2.0, https://github.com/google/material-design-icons -->
+<!-- 피그마 v3 나루 전용 아이콘 "ic_naru_pin" (이슈 #81). Pleos Iconography 규격(Outlined, 둥근 끝선·이음). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="960"
-    android:viewportHeight="960">
-    <group android:translateX="-0" android:translateY="960">
-        <path android:fillColor="#FF000000" android:pathData="M480-480q33 0 56.5-23.5T560-560q0-33-23.5-56.5T480-640q-33 0-56.5 23.5T400-560q0 33 23.5 56.5T480-480Zm0 294q122-112 181-203.5T720-552q0-109-69.5-178.5T480-800q-101 0-170.5 69.5T240-552q0 71 59 162.5T480-186Zm0 106Q319-217 239.5-334.5T160-552q0-150 96.5-239T480-880q127 0 223.5 89T800-552q0 100-79.5 217.5T480-80Zm0-480Z" />
-    </group>
+    android:viewportWidth="36"
+    android:viewportHeight="36">
+    <path
+        android:pathData="M18 31.5C18 31.5 27.75 22.875 27.75 15.75C27.75 13.1641 26.7228 10.6842 24.8943 8.85571C23.0658 7.02723 20.5859 6 18 6C15.4141 6 12.9342 7.02723 11.1057 8.85571C9.27723 10.6842 8.25 13.1641 8.25 15.75C8.25 22.875 18 31.5 18 31.5Z"
+        android:strokeColor="#FF131417"
+        android:strokeWidth="3.06581"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M21.375 15.75C21.375 17.614 19.864 19.125 18 19.125C16.136 19.125 14.625 17.614 14.625 15.75C14.625 13.886 16.136 12.375 18 12.375C19.864 12.375 21.375 13.886 21.375 15.75Z"
+        android:strokeColor="#FF131417"
+        android:strokeWidth="3.06581"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 </vector>

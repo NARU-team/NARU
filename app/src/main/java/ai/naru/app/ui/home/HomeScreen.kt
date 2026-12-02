@@ -8,6 +8,7 @@ import ai.naru.app.camping.record.SessionRecord
 import ai.naru.app.ui.camping.RestoreSummary
 import ai.naru.app.ui.components.NaruCard
 import ai.naru.app.ui.components.NaruChip
+import ai.naru.app.ui.components.NaruIconButton
 import ai.naru.app.ui.components.NaruPrimaryButton
 import ai.naru.app.ui.components.NaruSecondaryButton
 import ai.naru.app.ui.theme.FigmaFrame
@@ -71,6 +72,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     /** 홈이 보일 때마다 차량 상태 칩을 다시 읽는다 (앱 시작 직후에는 차량 서비스가 준비 전일 수 있음) */
     onShown: () -> Unit = {},
+    /** 헤더 오른쪽 더보기 → 권한 설정 (처음 시작하기 화면을 다시 연다, 이슈 #81) */
+    onOpenSettings: () -> Unit = {},
 ) {
     val colors = NaruTheme.colors
     LaunchedEffect(Unit) { onShown() }
@@ -80,7 +83,11 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize().padding(NaruSpacing.panel),
             verticalArrangement = Arrangement.spacedBy(NaruSpacing.gap),
         ) {
-            Text(text = "나루", style = MaterialTheme.typography.titleMedium, color = colors.text)
+            // 피그마 v3 홈 ivi_title의 suffix 버튼 자리(btn1, 피그마에선 숨김)에 더보기를 둔다. 피그마에 설정 화면이 없어 임의로 추가 (이슈 #81)
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(text = "나루", style = MaterialTheme.typography.titleMedium, color = colors.text, modifier = Modifier.weight(1f))
+                NaruIconButton(icon = NaruIcons.More, contentDescription = "권한 설정", onClick = onOpenSettings)
+            }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(text = "어떻게 쉬어 갈까요?", style = MaterialTheme.typography.headlineMedium, color = colors.text)
                 Text(

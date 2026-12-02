@@ -17,9 +17,9 @@
 
 | 파일 | 출처 | 라이선스 |
 | --- | --- | --- |
-| `app/src/main/res/font/asta_sans.ttf` | [Asta Sans](https://github.com/42dot/Asta-Sans) (42dot) 가변 글꼴 | [SIL Open Font License 1.1](licenses/OFL-AstaSans.txt) |
+| `app/src/main/res/font/pretendard.ttf` | [Pretendard](https://github.com/orioncactus/pretendard) v1.3.9 가변 글꼴 (PretendardVariable.ttf) | [SIL Open Font License 1.1](licenses/OFL-Pretendard.txt) |
 
-- Copyright 2024 The Asta Sans Project Authors. 글꼴 파일을 단독으로 판매할 수 없고, 수정본은 원래 이름을 쓸 수 없습니다.
+- Copyright (c) 2021, Kil Hyung-jin, with Reserved Font Name Pretendard. 글꼴 파일을 단독으로 판매할 수 없고, 수정본은 원래 이름을 쓸 수 없습니다. (파일 이름만 pretendard.ttf로 바꿨고 글꼴 자체는 수정하지 않았습니다.)
 
 ## 아이콘
 

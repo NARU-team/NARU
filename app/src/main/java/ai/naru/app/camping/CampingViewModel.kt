@@ -74,6 +74,9 @@ import ai.naru.app.location.LocationGateway
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -535,8 +538,19 @@ class CampingViewModel(
                 ?: campPlace?.let { LatLng(it.lat, it.lon) }
             val places = origin?.let { siteRepository.nearby(it) }.orEmpty()
             if (_state.value.stage != CampingStage.ARRIVAL_CHECK || _state.value.alternatives == null) return@launch
-            val picked = Alternatives.pick(places, arrival.site.id.removePrefix(CAMP_SITE_PREFIX), Alternatives.minDistanceKm(arrival.assessment))
-            _state.update { it.copy(alternatives = AlternativesState(loading = false, origin = origin, places = picked)) }
+            val pool = Alternatives.pick(
+                places, arrival.site.id.removePrefix(CAMP_SITE_PREFIX), Alternatives.minDistanceKm(arrival.assessment), Alternatives.CANDIDATE_POOL,
+            )
+            // 후보마다 밤 날씨를 함께 조회한다 (바람 약한 순 정렬·표시, 이슈 #77)
+            val weather = coroutineScope {
+                pool.map { p -> async { p.id to siteRepository.conditionsAt(LatLng(p.lat, p.lon))?.conditions?.weather } }.awaitAll().toMap()
+            }
+            if (_state.value.stage != CampingStage.ARRIVAL_CHECK || _state.value.alternatives == null) return@launch
+            val byWind = Alternatives.sortByWind(arrival.assessment)
+            val picked = Alternatives.rank(pool, weather, byWind)
+            _state.update {
+                it.copy(alternatives = AlternativesState(loading = false, origin = origin, places = picked, weather = weather, sortedByWind = byWind))
+            }
         }
     }
 

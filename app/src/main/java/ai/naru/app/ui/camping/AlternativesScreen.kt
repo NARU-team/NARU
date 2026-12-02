@@ -4,6 +4,8 @@ import ai.naru.app.camping.ArrivalState
 import ai.naru.app.camping.arrival.Alternatives
 import ai.naru.app.camping.arrival.AlternativesState
 import ai.naru.app.camping.arrival.NearbyPlace
+import ai.naru.app.camping.arrival.NightWeather
+import kotlin.math.roundToInt
 import ai.naru.app.camping.arrival.MapProjection
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -82,7 +84,7 @@ internal fun AlternativesContent(
                 }
                 Text(text = title, style = MaterialTheme.typography.headlineMedium, color = colors.text)
                 Text(
-                    text = if (state.places.isEmpty() && !state.loading) "$reason 근처 등록 야영장 정보를 불러오지 못했어요." else if (Alternatives.minDistanceKm(arrival.assessment) > 0) "$reason 같은 예보 범위(2.5km) 밖에서 가까운 등록 야영장을 골랐어요." else "$reason 가까운 등록 야영장을 골랐어요.",
+                    text = if (state.places.isEmpty() && !state.loading) "$reason 근처 등록 야영장 정보를 불러오지 못했어요." else if (state.sortedByWind) "$reason 바람이 덜 부는 곳을 먼저 골랐어요." else if (Alternatives.minDistanceKm(arrival.assessment) > 0) "$reason 같은 예보 범위(2.5km) 밖에서 가까운 등록 야영장을 골랐어요." else "$reason 가까운 등록 야영장을 골랐어요.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textTertiary,
                 )
@@ -96,7 +98,7 @@ internal fun AlternativesContent(
                     repeat(3) { NaruSkeleton(Modifier.fillMaxWidth().weight(1f)) }
                 } else {
                     state.places.forEachIndexed { i, place ->
-                        PlaceCard(i + 1, place, selected == i, { selected = i }, Modifier.fillMaxWidth().weight(1f))
+                        PlaceCard(i + 1, place, state.weather[place.id], selected == i, { selected = i }, Modifier.fillMaxWidth().weight(1f))
                     }
                 }
             }
@@ -164,8 +166,9 @@ private fun MapPanel(state: AlternativesState, selected: Int, legend: String, ac
                 drawCircle(warning, radius = 6f * u, center = c)
             }
             MapLabel("지금 여기", null, Modifier.offset(x = (cx - 30).dp, y = (cy - 40).dp))
+            val spots = spreadMarkers(state.places.map(::pos))
             state.places.forEachIndexed { i, place ->
-                val (x, y) = pos(place)
+                val (x, y) = spots[i]
                 val isSelected = i == selected
                 Row(
                     modifier = Modifier.offset(x = (x - 14).dp, y = (y - 14).dp),
@@ -179,8 +182,12 @@ private fun MapPanel(state: AlternativesState, selected: Int, legend: String, ac
                     ) {
                         Text(text = "${i + 1}", style = MaterialTheme.typography.labelMedium, color = Color.White)
                     }
-                    val minutes = Alternatives.driveMinutes(place.distanceKm)
-                    MapLabel(if (isSelected) "${place.name} ${minutes}분" else "${minutes}분", if (isSelected) accent else null)
+                    // 칩은 선택한 후보에만 (후보끼리 가까우면 칩이 겹쳐 읽을 수 없었음)
+                    if (isSelected) {
+                        val minutes = Alternatives.driveMinutes(place.distanceKm)
+                        val wind = state.weather[place.id]?.maxWindMs?.let { " · ${it.roundToInt()}m/s" } ?: ""
+                        MapLabel("${place.name} ${minutes}분$wind", accent)
+                    }
                 }
             }
         }
@@ -214,11 +221,32 @@ private fun MapLabel(text: String, tint: Color?, modifier: Modifier = Modifier) 
     )
 }
 
+/**
+ * 마커가 [MARKER_GAP]보다 가까우면 뒤 마커를 위아래로 번갈아 비켜 놓는다 (실제로 수백 m 떨어진 후보가 한 점에 겹쳤음).
+ * 위치가 조금 어긋나는 대신 번호를 모두 읽을 수 있다.
+ */
+private fun spreadMarkers(points: List<Pair<Float, Float>>): List<Pair<Float, Float>> {
+    val out = mutableListOf<Pair<Float, Float>>()
+    for ((x, y) in points) {
+        var p = x to y
+        var step = 1
+        while (out.any { (ox, oy) -> kotlin.math.hypot(ox - p.first, oy - p.second) < MARKER_GAP } && step < 8) {
+            val dir = if (step % 2 == 1) 1 else -1
+            p = x to y + dir * MARKER_GAP * ((step + 1) / 2)
+            step++
+        }
+        out += p
+    }
+    return out
+}
+
+private const val MARKER_GAP = 32f
+
 /** 지도 가장자리 여백. 번호 마커·칩이 잘리지 않게 */
 private const val MAP_MARGIN = 56
 
 @Composable
-private fun PlaceCard(number: Int, place: NearbyPlace, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun PlaceCard(number: Int, place: NearbyPlace, weather: NightWeather?, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val colors = NaruTheme.colors
     NaruCard(
         modifier = if (selected) modifier.border(BorderStroke(2.dp, colors.accent), NaruShapes.card) else modifier,
@@ -239,6 +267,16 @@ private fun PlaceCard(number: Int, place: NearbyPlace, selected: Boolean, onClic
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
             )
+            Alternatives.windLabel(weather)?.let { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (weather?.strongWind == true) colors.warningIcon else colors.accent,
+                    modifier = Modifier.clip(NaruShapes.pill)
+                        .background(if (weather?.strongWind == true) colors.warningBadge else colors.accentContainer)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
             val tags = listOfNotNull(nearbyPermissionText(place)) + place.facilities.take(2)
             Text(
                 text = tags.joinToString(" · "),

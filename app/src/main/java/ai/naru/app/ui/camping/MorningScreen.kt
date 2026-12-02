@@ -56,6 +56,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import ai.naru.app.ui.theme.Pretendard
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.layout.PaddingValues
+import ai.naru.app.ui.components.NaruStepHeader
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -70,20 +77,16 @@ data class MorningScreenActions(
 private val hhmm: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
- * 피그마 v2 "차박 일출 기상 알람" → "아침 브리핑" (이슈 #41).
+ * 피그마 v3 "기상 알람"(이슈 #41 → #99) → "아침 브리핑".
  * 설정 복구를 시작하기 전(알람을 끄기 전)에는 기상 화면, 그 뒤로는 아침 브리핑.
  */
 @Composable
 fun MorningScreen(state: CampingUiState, actions: MorningScreenActions, modifier: Modifier = Modifier) {
     FigmaFrame(modifier = modifier.fillMaxSize().background(NaruTheme.colors.background)) {
-        Column(modifier = Modifier.fillMaxSize().padding(NaruSpacing.panel), verticalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
+        Column(modifier = Modifier.fillMaxSize().padding(NaruSpacing.panel), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val woke = state.restore != null || state.restoring
-            Text(
-                text = if (woke) "아침 브리핑" else "기상",
-                style = MaterialTheme.typography.titleLarge,
-                color = NaruTheme.colors.text,
-                modifier = Modifier.padding(vertical = 10.dp),
-            )
+            // 피그마 헤더(차박 중과 같은 모양). 알람을 끄기 전에는 돌아갈 앞 단계가 없어 뒤로 버튼은 두지 않는다
+            NaruStepHeader(title = if (woke) "아침 브리핑" else "기상")
             if (woke) Briefing(state, actions, Modifier.weight(1f)) else Wake(state, actions, Modifier.weight(1f))
         }
     }
@@ -101,29 +104,30 @@ private fun Wake(state: CampingUiState, actions: MorningScreenActions, modifier:
     LaunchedEffect(Unit) { brightness.animateTo(1f, tween(durationMillis = WAKE_BRIGHTEN_MS, easing = LinearEasing)) }
     val dawn = lerp(colors.nightTop, colors.card, brightness.value)
     val ink = lerp(Color.White, colors.text, brightness.value)
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
-        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
-            Box(modifier = Modifier.weight(1.9f).fillMaxHeight().naruShadow(NaruShapes.card).clip(NaruShapes.card).background(dawn)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(modifier = Modifier.weight(1044f).fillMaxHeight().naruShadow(NaruShapes.card).clip(NaruShapes.card).background(dawn)) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Canvas(modifier = Modifier.size(260.dp)) {
-                        drawCircle(colors.accent, style = Stroke(width = 14.dp.toPx()))
+                    // 피그마 progress_ring 600px → 300, 선 두께 10
+                    Canvas(modifier = Modifier.size(RING_SIZE)) {
+                        drawCircle(colors.accent, radius = (size.minDimension - RING_STROKE.toPx()) / 2, style = Stroke(width = RING_STROKE.toPx()))
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = state.wakeDateTime?.format(hhmm) ?: now.format(hhmm),
-                            style = MaterialTheme.typography.displayMedium,
+                            style = WakeTimeStyle,
                             color = ink,
                         )
                         Text(
                             text = if (batteryLow) "배터리가 ${state.batteryPercent ?: NightThresholds.BATTERY_LIMIT_PERCENT}%라 일찍 깨웠어요" else "일어날 시간이에요",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = WakeSubStyle,
                             color = if (batteryLow) colors.warningIcon else ink,
                             textAlign = TextAlign.Center,
                         )
                     }
                 }
             }
-            Column(modifier = Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
+            Column(modifier = Modifier.weight(520f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 InfoSide(
                     icon = NaruIcons.Sunrise,
                     label = "일출",
@@ -132,8 +136,8 @@ private fun Wake(state: CampingUiState, actions: MorningScreenActions, modifier:
                 )
                 InfoSide(
                     icon = NaruIcons.Screen,
-                    label = "나루 화면",
-                    value = if (brightness.value < 1f) "천천히 밝히는 중" else "밝혀 뒀어요",
+                    label = "화면",
+                    value = if (brightness.value < 1f) "천천히 밝아지고 있어요" else "다 밝아졌어요",
                     // 실내 조명은 나루 화면과 함께 밝힌다. 반영이 안 됐을 때만 알린다
                     note = when (morning?.lightApply) {
                         is ControlResult.Failed, ControlResult.Unverified -> "실내 조명 반영을 확인하지 못했어요"
@@ -145,7 +149,7 @@ private fun Wake(state: CampingUiState, actions: MorningScreenActions, modifier:
                     icon = NaruIcons.Alarm,
                     label = "알람",
                     value = when {
-                        morning?.alarmRinging == true -> "울리는 중"
+                        morning?.alarmRinging == true -> "울리고 있어요"
                         morning?.alarmUnavailable == true -> "울리지 못했어요"
                         else -> "꺼져 있어요"
                     },
@@ -153,11 +157,12 @@ private fun Wake(state: CampingUiState, actions: MorningScreenActions, modifier:
                 )
             }
         }
+        // 피그마는 안내 줄 없이 버튼만. 배터리로 일찍 깨운 경우의 안내만 남긴다
         NaruBottomBar(
-            note = if (batteryLow) "배터리를 아끼려면 공조를 줄이고 충전 계획을 세워 주세요." else MorningPresenter.sunriseSentence(now.toLocalTime(), sunrise, wake = true),
-            noteIcon = NaruIcons.Sunrise,
+            note = if (batteryLow) "배터리를 아끼려면 공조를 줄이고 충전 계획을 세워 주세요." else null,
+            noteIcon = if (batteryLow) NaruIcons.Battery else null,
         ) {
-            NaruPrimaryButton(text = "알람 끄고 아침 브리핑 보기", onClick = actions.onWakeUp)
+            NaruPrimaryButton(text = "알람 끄고 밤사이 기록 보기", onClick = actions.onWakeUp)
         }
     }
 }
@@ -332,13 +337,14 @@ private fun CardTitle(icon: ImageVector, title: String) {
 @Composable
 private fun InfoSide(icon: ImageVector, label: String, value: String, modifier: Modifier, note: String? = null) {
     val colors = NaruTheme.colors
-    NaruCard(modifier = modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NaruIconCircle(icon)
-            Column {
-                Text(text = label, style = MaterialTheme.typography.labelMedium, color = colors.textTertiary)
-                Text(text = value, style = MaterialTheme.typography.titleMedium, color = colors.text)
-                note?.let { Text(text = it, style = MaterialTheme.typography.labelMedium, color = colors.warningIcon) }
+    // 피그마 v3 상태 카드 (차박 중과 같은 규격): 아이콘 원 36, 이름 12/14, 값 20/26 SemiBold
+    NaruCard(modifier = modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp)) {
+        Row(modifier = Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NaruIconCircle(icon, size = 36)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(text = label, style = InfoLabelStyle, color = colors.textTertiary)
+                Text(text = value, style = InfoValueStyle, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                note?.let { Text(text = it, style = InfoLabelStyle, color = colors.warningIcon, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
     }
@@ -346,3 +352,18 @@ private fun InfoSide(icon: ImageVector, label: String, value: String, modifier: 
 
 /** 기상 화면을 밤 색에서 흰색으로 밝히는 시간 */
 private const val WAKE_BRIGHTEN_MS = 60_000
+
+private val RING_SIZE = 300.dp
+private val RING_STROKE = 10.dp
+
+/** 06:50 피그마 134px 줄 높이 */
+private val WakeTimeStyle = TextStyle(fontFamily = Pretendard, fontSize = 60.sp, lineHeight = 67.sp, fontWeight = FontWeight.Bold)
+
+/** "일어날 시간이에요" 44/52px Medium */
+private val WakeSubStyle = TextStyle(fontFamily = Pretendard, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium)
+
+/** 상태 카드 이름 24/28px */
+private val InfoLabelStyle = TextStyle(fontFamily = Pretendard, fontSize = 12.sp, lineHeight = 14.sp)
+
+/** 상태 카드 값 40/52px SemiBold */
+private val InfoValueStyle = TextStyle(fontFamily = Pretendard, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)

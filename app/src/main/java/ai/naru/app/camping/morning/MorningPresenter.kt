@@ -31,7 +31,8 @@ object MorningPresenter {
     /** 기상 화면 일출 카드 값: "12분 뒤 07:02" / "07:02에 뜰 거예요" (알람은 일출 전이라 지난 일로 쓰지 않는다) */
     fun sunriseCard(now: LocalTime, sunrise: LocalTime?): String? {
         sunrise ?: return null
-        return if (sunrise.isAfter(now)) "${duration(Duration.between(now, sunrise))} 뒤 ${sunrise.format(hhmm)}" else "${sunrise.format(hhmm)}에 뜰 거예요"
+        // 피그마 v3 "기상 알람": "07:02, 12분 뒤" (#99)
+        return if (sunrise.isAfter(now)) "${sunrise.format(hhmm)}, ${duration(Duration.between(now, sunrise))} 뒤" else "${sunrise.format(hhmm)}에 뜰 거예요"
     }
 
     /** "7시간 40분 머물렀어요" */

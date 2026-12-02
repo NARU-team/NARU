@@ -1,5 +1,20 @@
 package ai.naru.app.comma
 
+import ai.naru.app.comma.theme.CommaColors
+import ai.naru.app.comma.theme.CommaDimens
+import ai.naru.app.comma.theme.CommaType
+import ai.naru.app.ui.components.CardTone
+import ai.naru.app.ui.components.NaruCard
+import ai.naru.app.ui.components.NaruChip
+import ai.naru.app.ui.components.NaruIconCircle
+import ai.naru.app.ui.components.NaruPrimaryButton
+import ai.naru.app.ui.components.NaruSecondaryButton
+import ai.naru.app.ui.components.NaruSegmented
+import ai.naru.app.ui.components.naruShadow
+import ai.naru.app.ui.theme.NaruIcons
+import ai.naru.app.ui.theme.NaruShapes
+import ai.naru.app.ui.theme.NaruSpacing
+import ai.naru.app.ui.theme.NaruTheme
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,6 +24,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -54,7 +75,7 @@ fun CommaScreen(ui: RestUiState, actions: RestUiActions, onBack: () -> Unit,
     LaunchedEffect(ui.active) { if(ui.active) settingsRequested=false }
     Box(Modifier.fillMaxSize()) {
         when {
-            ui.vehicleControl.outcome == ControlOutcome.PENDING -> CommaApplyingScreen(ui)
+            ui.vehicleControl.outcome == ControlOutcome.PENDING -> CommaApplyingScreen(ui, onBack)
             soundRequested -> CommaSoundScreen(ui, actions) { soundRequested = false }
             commaDestination(ui, settingsRequested) == CommaDestination.SETTINGS ->
                 CommaSettingsScreen(
@@ -131,7 +152,6 @@ fun CommaScreen(ui: RestUiState, actions: RestUiActions, onBack: () -> Unit,
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CommaSettingsScreen(
     ui: RestUiState,
@@ -167,157 +187,150 @@ internal fun CommaSettingsScreen(
         targetClimateCelsius = recommendation.targetCelsius,
     )
     val select: (Int) -> Unit = { actions.selectMinutes(it) }
-    CommaDesignTheme {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Color.White)) {
-            // Reference sizes are Figma px. Layout uses window dp, bounded type and 48dp+ targets.
-            val wide=maxWidth >= 900.dp && maxWidth > maxHeight
-            val scale=(maxWidth.value / if(wide) 1700f else 840f).coerceIn(0.5f,1f)
-            val padding=(if(wide) 28f else 24f)*scale
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding.dp),
-                verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    TextButton(onClick=onBack,modifier=Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp)) {
-                        Text("‹",fontSize=32.sp,modifier=Modifier.semantics { contentDescription="쉼표 모드 나가기" })
+    val footnote: (@Composable () -> Unit)? = when {
+        ui.isDemo -> {
+            {
+                CommaFootnote("DEMO 알람 전용: 앱 밝기·음향·가상 공조·조명 변경 없이 타이머만 시작합니다.") {
+                    TextButton(onClick = { showHistory = true }) {
+                        Text("휴식 기록 ${ui.history.records.size}개 보기", style = MaterialTheme.typography.labelMedium)
                     }
-                    Text("쉼표 설정",fontSize=(40*scale).coerceIn(24f,36f).sp,fontWeight=FontWeight.Bold)
-                }
-                if (ui.isMock) {
-                    Text("모의 차량 데이터 · 실제 공조·차량 조명 제어 없음",
-                        color=CommaDesign.Muted,style=MaterialTheme.typography.bodyMedium)
-                }
-                val preparation: @Composable () -> Unit = {
-                    CommaPanel(tint=CommaDesign.Suggestion) {
-                        Row(horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
-                            CommaFallbackIcon(CommaGlyph.SPARK)
-                            Column {
-                                Text("나루 제안",color=CommaDesign.Blue,style=MaterialTheme.typography.labelLarge)
-                                Text("${ui.session.selectedMinutes}분 휴식 · ${recommendation.targetCelsius?.let { "$it°C 공조 권장" } ?: "공조 상태 확인 필요"}",
-                                    style=MaterialTheme.typography.titleMedium)
-                            }
-                        }
-                        Text(recommendation.message,style=MaterialTheme.typography.bodyMedium)
-                        Text(
-                            listOfNotNull(
-                                ui.vehicle.outdoorCelsius?.let { "실외 $it°C" },
-                                lastRealTemperature?.let { "지난번 $it°C" },
-                                when {
-                                    ui.charging.state == ChargingState.CHARGING -> "현재 충전 중 · 방전 예측과 분리"
-                                    ui.charging.portConnected == true -> "충전 포트 연결 · 방전 예측과 분리"
-                                    energyForecast?.confidence == EnergyForecastConfidence.HIGH ->
-                    "휴식 후 ${energyForecast.minimumEndPercent}~${energyForecast.maximumEndPercent}%"
-                energyForecast != null ->
-                    "참고 ${energyForecast.minimumEndPercent}~${energyForecast.maximumEndPercent}%"
-                                    else -> "배터리 예측 기록 부족"
-                                },
-                            ).joinToString("  ·  "),
-                            color=CommaDesign.Muted,style=MaterialTheme.typography.bodyMedium)
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),
-                            verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                            CommaButton("더 따뜻하게", {
-                                val range = ui.capabilities.climateTemperatureRange
-                                val base = ui.selectedClimateCelsius ?: recommendation.targetCelsius
-                                if (range != null && base != null) {
-                                    actions.selectClimateTarget((base + 1f).coerceAtMost(range.endInclusive))
-                                }
-                            }, enabled = ui.capabilities.climate == ControlSupport.SUPPORTED)
-                            CommaButton("소리 없이",{actions.configure(ui.session.settings.copy(sound=RestSound.SILENT))})
-                            CommaButton("45분으로",{direct=false;select(45)})
-                            CommaButton(if (ui.intentProcessing) "제안 확인 중" else "설정 말하기", onNaturalLanguage, enabled = !ui.intentProcessing)
-                        }
-                        ui.intentResultMessage?.let { Text(it, color = CommaDesign.Muted) }
-                        Text(
-                            energyForecast?.let {
-                                val prefix = if (it.confidence == EnergyForecastConfidence.HIGH) "고신뢰도" else "제한적 참고"
-            "$prefix 실측 ${it.sampleCount}회 기준 종료 예상 ${it.minimumEndPercent}~${it.maximumEndPercent}% · ${it.limitation}"
-                            } ?: "충분한 실측 기록이 없어 종료 배터리는 예측하지 않습니다.",
-                            color=CommaDesign.Muted,
-                            style=MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                    CommaTimeCard(ui,direct,scale,
-                        onPreset={direct=false;select(it)},
-                        onDirect={direct=true},
-                        onStep={select(stepCommaMinutes(ui.session.selectedMinutes,it))},
-                        onInput={draft=ui.session.selectedMinutes.toString();editor="time"})
-                }
-                val settings: @Composable () -> Unit = {
-                    Text("쉬는 동안만 바꿔요",style=MaterialTheme.typography.titleMedium)
-                    FlowRow(
-                        maxItemsInEachRow = 2,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        CommaSettingCard(CommaGlyph.TEMPERATURE,"온도",
-                            ui.selectedClimateCelsius?.let {
-                                "${if (ui.climateSelectionIsManual) "직접 선택" else "추천"} $it°C"
-                            } ?: recommendation.targetCelsius?.let{"권장 $it°C"}?:"추천 없음",
-                            if (ui.isDemo) "DEMO 가상 목표 설정" else when (ui.capabilities.climate) {
-                                ControlSupport.SUPPORTED -> "승인 후 차량에 적용·재확인"
-                                ControlSupport.UNSUPPORTED -> "차량 미지원 · 앱 휴식 계속"
-                                ControlSupport.UNKNOWN -> "지원 여부 확인 필요"
-                            },Modifier.weight(1f),
-                            onClick={editor="climate"},enabled=ui.capabilities.climate!=ControlSupport.UNSUPPORTED)
-                        CommaSettingCard(CommaGlyph.SCREEN,"화면",
-                            "${(ui.session.settings.brightness*100).toInt()}%",
-                            "앱 창 밝기 · 조절 가능",Modifier.weight(1f),onClick={editor="brightness"})
-                        CommaSettingCard(CommaGlyph.SOUND,"소리",
-                            when (ui.session.settings.sound) {
-                                RestSound.SILENT -> "소리 없이"
-                                RestSound.SOFT_TONE -> "잔잔한 톤"
-                                RestSound.RAIN -> "빗소리"
-                                RestSound.OCEAN -> "파도 소리"
-                                RestSound.FOREST -> "숲 소리"
-                                RestSound.LAKE -> "잔물결 소리"
-                            },
-                            "자연음 선택 · 미리 듣기",Modifier.weight(1f),onClick=onChooseSound)
-                        CommaSettingCard(CommaGlyph.LIGHT,"조명",
-                            "${(ui.session.settings.lighting*100).toInt()}%",
-                            when (ui.capabilities.lighting) {
-                                ControlSupport.SUPPORTED -> "앱 화면 + 승인 후 차량 조명"
-                                ControlSupport.UNSUPPORTED -> "앱 화면만 적용 · 차량 미지원"
-                                ControlSupport.UNKNOWN -> "앱 화면 적용 · 차량 지원 확인 필요"
-                            },Modifier.weight(1f),onClick={editor="lighting"})
-                    }
-                }
-                if(wide) {
-                    Row(horizontalArrangement=Arrangement.spacedBy(18.dp)) {
-                        Column(Modifier.weight(1.18f),verticalArrangement=Arrangement.spacedBy(12.dp)) { preparation() }
-                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(10.dp)) { settings() }
-                    }
-                } else {
-                    preparation()
-                    Column(verticalArrangement=Arrangement.spacedBy(12.dp)) { settings() }
-                }
-                Text("종료 시 휴식 전 앱·지원 차량 설정으로 복구하며, 확인할 수 없는 항목은 완료 화면에 표시합니다.",
-                    color=CommaDesign.Muted,style=MaterialTheme.typography.bodyMedium)
-                if (this@BoxWithConstraints.maxWidth < 500.dp) {
-                    Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                        if (ui.isDemo) {
-                            CommaButton("알람만 맞추기",actions.startAlarmOnly,Modifier.fillMaxWidth(),enabled=ui.canStartRest)
-                        }
-                        CommaButton("이 설정으로 쉬기",actions.start,Modifier.fillMaxWidth(),filled=true,enabled=ui.canStartRest)
-                    }
-                } else {
-                    Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(12.dp,Alignment.End)) {
-                        if (ui.isDemo) {
-                            CommaButton("알람만 맞추기",actions.startAlarmOnly,enabled=ui.canStartRest)
-                        }
-                        CommaButton("이 설정으로 쉬기",actions.start,filled=true,enabled=ui.canStartRest)
-                    }
-                }
-                if(!ui.canStartRest) Text(parkingLabel(ui.vehicle.parkingStatus)+" · 상단의 연동/주차 상태 확인을 이용하세요.",color=CommaDesign.Muted)
-                ui.alarmTimingWarning?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (ui.isDemo) {
-                    Text("DEMO 알람 전용: 앱 밝기·음향·가상 공조·조명 변경 없이 타이머만 시작합니다.",
-                        color=CommaDesign.Muted,style=MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick={showHistory=!showHistory}) {
-                        Text("휴식 기록 ${ui.history.records.size}개 ${if(showHistory) "접기" else "보기"}")
-                    }
-                    if(showHistory) RestHistoryCard(ui.history,true,actions.retrySave)
-                } else if (ui.history.pendingCount > 0 || ui.history.error != null) {
-                    Text("일부 휴식 기록 저장을 확인해야 합니다.", color=MaterialTheme.colorScheme.error)
                 }
             }
+        }
+        ui.isMock -> { { CommaFootnote("모의 차량 데이터 · 실제 공조·차량 조명 제어 없음") } }
+        else -> null
+    }
+    CommaDesignTheme {
+        CommaFigmaScreen(
+            title = "쉼표 설정",
+            onBack = onBack,
+            bottomBar = {
+                CommaBottomBar(settingsNote(ui)) {
+                    if (ui.isDemo) {
+                        NaruSecondaryButton("알람만 맞추기", actions.startAlarmOnly,
+                            Modifier.heightIn(min = CommaDimens.bottomButtonHeight), enabled = ui.canStartRest)
+                    }
+                    NaruPrimaryButton("이 설정으로 쉬기", actions.start,
+                        Modifier.heightIn(min = CommaDimens.bottomButtonHeight), enabled = ui.canStartRest)
+                }
+            },
+            footnote = footnote,
+        ) {
+            val panel: @Composable (Modifier) -> Unit = { modifier ->
+                CommaSuggestionPanel(
+                    ui = ui,
+                    headline = recommendation.targetCelsius?.takeIf {
+                        ui.capabilities.climate == ControlSupport.SUPPORTED
+                    }?.let { "${ui.session.selectedMinutes}분 동안 ${it.celsiusText()}°C로 맞춰 둘게요" }
+                        ?: "${ui.session.selectedMinutes}분 휴식 · " + (recommendation.targetCelsius
+                            ?.let { "${it.celsiusText()}°C 공조 권장" } ?: recommendation.message),
+                    lastRealTemperature = lastRealTemperature,
+                    batteryText = when {
+                        ui.charging.state == ChargingState.CHARGING -> "현재 충전 중 · 방전 예측과 분리"
+                        ui.charging.portConnected == true -> "충전 포트 연결 · 방전 예측과 분리"
+                        energyForecast?.confidence == EnergyForecastConfidence.HIGH ->
+                            "쉬고 나면 배터리 ${energyForecast.minimumEndPercent}~${energyForecast.maximumEndPercent}%"
+                        energyForecast != null ->
+                            "참고 · 쉬고 나면 ${energyForecast.minimumEndPercent}~${energyForecast.maximumEndPercent}%"
+                        else -> "배터리 예측 기록 부족"
+                    },
+                    // 배터리를 범위로 보여주는 근거 (실측 횟수와 한계). 예측이 없으면 칩("배터리 예측 기록 부족")만으로
+                    // 충분해서 줄을 넣지 않는다: 이 줄 때문에 휴식 시간 카드가 아래로 밀려 잘렸다
+                    forecastDetail = energyForecast?.let {
+                        val prefix = if (it.confidence == EnergyForecastConfidence.HIGH) "고신뢰도" else "제한적 참고"
+                        "$prefix 실측 ${it.sampleCount}회 기준 종료 예상 ${it.minimumEndPercent}~${it.maximumEndPercent}% · ${it.limitation}"
+                    },
+                    onWarmer = {
+                        val range = ui.capabilities.climateTemperatureRange
+                        val base = ui.selectedClimateCelsius ?: recommendation.targetCelsius
+                        if (range != null && base != null) {
+                            actions.selectClimateTarget((base + 1f).coerceAtMost(range.endInclusive))
+                        }
+                    },
+                    onSilent = { actions.configure(ui.session.settings.copy(sound = RestSound.SILENT)) },
+                    on45 = { direct = false; select(45) },
+                    onNaturalLanguage = onNaturalLanguage,
+                    modifier = modifier,
+                )
+            }
+            val timeCard: @Composable (Modifier) -> Unit = { modifier ->
+                CommaTimeCard(ui, direct,
+                    onPreset = { direct = false; select(it) },
+                    onDirect = { direct = true },
+                    onStep = { select(stepCommaMinutes(ui.session.selectedMinutes, it)) },
+                    onInput = { draft = ui.session.selectedMinutes.toString(); editor = "time" },
+                    modifier = modifier)
+            }
+            val settingRows: @Composable (Modifier) -> Unit = { rowModifier ->
+                val climateTarget = ui.selectedClimateCelsius ?: recommendation.targetCelsius
+                CommaSettingRow(
+                    icon = NaruIcons.Thermometer,
+                    label = if (ui.selectedClimateCelsius != null && ui.climateSelectionIsManual) "온도 · 직접 선택" else "온도",
+                    value = climateTarget?.let { target ->
+                        ui.vehicle.indoorCelsius?.let { "${it.celsiusText()} → ${target.celsiusText()}°C" }
+                            ?: "${target.celsiusText()}°C"
+                    } ?: "추천 없음",
+                    detail = if (ui.isDemo) "DEMO 가상 목표 설정" else when (ui.capabilities.climate) {
+                        ControlSupport.SUPPORTED -> null
+                        ControlSupport.UNSUPPORTED -> "차량 미지원 · 앱 휴식 계속"
+                        ControlSupport.UNKNOWN -> "지원 여부 확인 필요"
+                    },
+                    onClick = if (ui.capabilities.climate != ControlSupport.UNSUPPORTED) ({ editor = "climate" }) else null,
+                    modifier = rowModifier,
+                )
+                CommaSettingRow(
+                    icon = NaruIcons.Screen,
+                    label = "화면",
+                    value = "${(ui.session.settings.brightness * 100).toInt()}%",
+                    detail = null,
+                    onClick = { editor = "brightness" },
+                    modifier = rowModifier,
+                )
+                CommaSettingRow(
+                    icon = NaruIcons.Sound,
+                    label = "소리",
+                    value = when (ui.session.settings.sound) {
+                        RestSound.SILENT -> "소리 없이"
+                        RestSound.SOFT_TONE -> "잔잔한 톤"
+                        RestSound.RAIN -> "빗소리"
+                        RestSound.OCEAN -> "파도 소리"
+                        RestSound.FOREST -> "숲 소리"
+                        RestSound.LAKE -> "잔물결 소리"
+                    },
+                    detail = null,
+                    onClick = onChooseSound,
+                    modifier = rowModifier,
+                )
+                CommaSettingRow(
+                    icon = NaruIcons.Light,
+                    label = "조명",
+                    value = "${(ui.session.settings.lighting * 100).toInt()}%",
+                    detail = when (ui.capabilities.lighting) {
+                        ControlSupport.SUPPORTED -> null
+                        ControlSupport.UNSUPPORTED -> "앱 화면만 적용 · 차량 미지원"
+                        ControlSupport.UNKNOWN -> "앱 화면 적용 · 차량 지원 확인 필요"
+                    },
+                    onClick = { editor = "lighting" },
+                    modifier = rowModifier,
+                )
+            }
+            CommaTwoColumnBody(
+                leftTop = panel,
+                leftFill = timeCard,
+                rightTitle = "쉬는 동안만 바꿔요",
+                rightRows = settingRows,
+            )
+        }
+        if (showHistory) {
+            AlertDialog(
+                onDismissRequest = { showHistory = false },
+                containerColor = Color.White,
+                shape = RoundedCornerShape(28.dp),
+                text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                    RestHistoryCard(ui.history, true, actions.retrySave)
+                } },
+                confirmButton = { TextButton(onClick = { showHistory = false }) { Text("닫기") } },
+            )
         }
         if(editor!=null) {
             val input=draft.toIntOrNull()
@@ -405,75 +418,129 @@ internal fun CommaSettingsScreen(
     }
 }
 
+/** 하단 바 안내: 경고가 있으면 경고를, 없으면 복구 안내를 한 줄로 보여준다. */
+private fun settingsNote(ui: RestUiState): CommaNote {
+    val alarmWarning = ui.alarmTimingWarning
+    return when {
+        alarmWarning != null -> CommaNote(alarmWarning, CommaNoteKind.WARNING)
+        !ui.canStartRest -> CommaNote(parkingLabel(ui.vehicle.parkingStatus) + " · 상단의 연동/주차 상태 확인을 이용하세요.", CommaNoteKind.INFO)
+        !ui.isDemo && (ui.history.pendingCount > 0 || ui.history.error != null) ->
+            CommaNote("일부 휴식 기록 저장을 확인해야 합니다.", CommaNoteKind.WARNING)
+        else -> CommaNote(COMMA_RESTORE_NOTE)
+    }
+}
+
+/** 나루 제안 패널: 아이콘 칩 + 제안 문장 → 근거 칩 → 빠른 변경 버튼 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CommaSuggestionPanel(
+    ui: RestUiState,
+    headline: String,
+    lastRealTemperature: Float?,
+    batteryText: String,
+    forecastDetail: String?,
+    onWarmer: () -> Unit,
+    onSilent: () -> Unit,
+    on45: () -> Unit,
+    onNaturalLanguage: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = NaruTheme.colors
+    CommaNaruPanel(label = "나루가 제안해요", headline = headline, modifier = modifier) {
+        // 근거 칩과 예측 상세 문장은 한 묶음 (칩 사이 간격으로 붙인다)
+        Column(verticalArrangement = Arrangement.spacedBy(CommaDimens.chipGap)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(CommaDimens.chipGap),
+                verticalArrangement = Arrangement.spacedBy(CommaDimens.chipGap),
+            ) {
+                ui.vehicle.outdoorCelsius?.let { NaruChip("실외 ${it.celsiusText()}°C", icon = NaruIcons.Wind) }
+                lastRealTemperature?.let { NaruChip("지난번 ${it.celsiusText()}°C", icon = NaruIcons.Clock) }
+                NaruChip(batteryText, icon = NaruIcons.Battery)
+            }
+            // 피그마에는 없지만 배터리 범위의 근거라 작은 회색 글자로 남긴다. 휴식 시간 카드가 밀리지 않게 한 줄로 줄인다.
+            forecastDetail?.let {
+                Text(it, style = MaterialTheme.typography.labelMedium, color = colors.textTertiary, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(CommaDimens.chipGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val buttonModifier = Modifier.heightIn(min = CommaDimens.panelButtonHeight)
+            NaruSecondaryButton("더 따뜻하게", onWarmer, buttonModifier,
+                enabled = ui.capabilities.climate == ControlSupport.SUPPORTED)
+            NaruSecondaryButton("소리 없이", onSilent, buttonModifier)
+            NaruSecondaryButton("45분으로", on45, buttonModifier)
+            Spacer(Modifier.weight(1f))
+            NaruSecondaryButton(if (ui.intentProcessing) "제안 확인 중" else "설정 말하기", onNaturalLanguage,
+                buttonModifier, enabled = !ui.intentProcessing)
+        }
+        ui.intentResultMessage?.let {
+            Text(it, style = MaterialTheme.typography.labelMedium, color = colors.textTertiary)
+        }
+    }
+}
+
+/** 휴식 시간 카드: 세그먼트 → 타임라인 → (직접 설정 스테퍼) → 깨우는 시각 */
 @Composable
 private fun CommaTimeCard(
-    ui: RestUiState,direct:Boolean,scale:Float,onPreset:(Int)->Unit,
-    onDirect:()->Unit,onStep:(Int)->Unit,onInput:()->Unit
+    ui: RestUiState, direct: Boolean, onPreset: (Int) -> Unit,
+    onDirect: () -> Unit, onStep: (Int) -> Unit, onInput: () -> Unit, modifier: Modifier,
 ) {
-    CommaPanel {
-        Row(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
-            CommaFallbackIcon(CommaGlyph.CLOCK,color=CommaDesign.Ink)
-            Text("휴식 시간",style=MaterialTheme.typography.titleMedium)
-        }
-        Surface(color=CommaDesign.Ink.copy(alpha=0.05f),shape=RoundedCornerShape(20.dp)) {
-            Row(Modifier.fillMaxWidth().padding(5.dp)) {
-                listOf(15,30,45,0).forEach { value ->
-                    val selected=if(value==0) direct else !direct&&ui.session.selectedMinutes==value
-                    Surface(onClick={if(value==0)onDirect() else onPreset(value)},
-                        modifier=Modifier.weight(1f).heightIn(min=48.dp),
-                        color=if(selected)Color.White else Color.Transparent,
-                        shape=RoundedCornerShape(16.dp),shadowElevation=if(selected)3.dp else 0.dp) {
-                        Box(Modifier.padding(horizontal=4.dp,vertical=14.dp),contentAlignment=Alignment.Center) {
-                            Text(if(value==0)"직접 설정" else "${value}분",
-                                fontSize=14.sp,fontWeight=FontWeight.Bold,maxLines=2)
-                        }
-                    }
+    val colors = NaruTheme.colors
+    val minutes = ui.session.selectedMinutes
+    // NaruCard 대신 카드 모양을 Column에 직접 입힌다: 바깥에서 준 최소 높이가 Column에 닿아야 시각이 바닥에 붙는다
+    Column(
+        modifier.naruShadow(NaruShapes.card).clip(NaruShapes.card).background(colors.card).padding(CommaDimens.cardPadding),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(CommaDimens.itemGap)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NaruSpacing.small)) {
+                NaruIconCircle(NaruIcons.Clock, size = CommaDimens.ICON_CHIP)
+                Text("휴식 시간", style = MaterialTheme.typography.titleMedium, color = colors.text)
+            }
+            // 0 = 직접 설정
+            CommaSegmented(
+                options = listOf(15, 30, 45, 0),
+                selected = if (direct) 0 else minutes,
+                label = { if (it == 0) "직접 정하기 ›" else "${it}분" },
+                onSelect = { if (it == 0) onDirect() else onPreset(it) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(CommaDimens.chipGap)) {
+                Box(
+                    Modifier.fillMaxWidth().height(CommaDimens.timelineHeight).clip(NaruShapes.pill)
+                        .background(Brush.horizontalGradient(listOf(
+                            colors.accent.copy(alpha = CommaColors.TIMELINE_START_ALPHA), colors.accent))),
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    // 직접 설정일 때는 스테퍼 사용법을 이 자리에 보여준다 (카드 높이를 늘리지 않으려고)
+                    Text(if (direct) "±5분 조절 · 시간을 누르면 1~180분 직접 입력" else "지금 쉬기 시작",
+                        style = MaterialTheme.typography.labelMedium, color = colors.textTertiary)
+                    Text("${minutes}분 뒤 깨워 드려요", style = MaterialTheme.typography.labelMedium, color = colors.accent)
                 }
             }
         }
-        if(direct) {
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick={onStep(-1)},enabled=ui.session.selectedMinutes>1,
-                    modifier=Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp)) {Text("−",Modifier.semantics {contentDescription="휴식 시간 5분 줄이기"})}
-                TextButton(onClick=onInput,modifier=Modifier.heightIn(min=48.dp)) {Text("${ui.session.selectedMinutes}분",fontSize=22.sp)}
-                OutlinedButton(onClick={onStep(1)},enabled=ui.session.selectedMinutes<180,
-                    modifier=Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp)) {Text("+",Modifier.semantics {contentDescription="휴식 시간 5분 늘리기"})}
-            }
-            Text("±5분 조절 · 시간을 누르면 1~180분 직접 입력",style=MaterialTheme.typography.bodyMedium,color=CommaDesign.Muted)
-        }
-        Spacer(Modifier.height(if(direct)4.dp else 8.dp))
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Bottom,
         ) {
-            Text("종료 예정",color=CommaDesign.Muted)
-            Text(SimpleDateFormat("HH:mm",Locale.getDefault()).format(Date(ui.nowMillis+ui.session.selectedMinutes*60_000L)),
-                fontSize=(72*scale).coerceIn(40f,56f).sp,fontWeight=FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
-private fun CommaSettingCard(
-    glyph:CommaGlyph,label:String,value:String,detail:String,modifier:Modifier,
-    onClick:()->Unit,enabled:Boolean=true
-) {
-    Surface(onClick=onClick,enabled=enabled,modifier=modifier.heightIn(min=108.dp),
-        color=Color.White,shape=RoundedCornerShape(22.dp),shadowElevation=3.dp) {
-        Row(
-            Modifier.fillMaxWidth().padding(14.dp),
-            horizontalArrangement=Arrangement.spacedBy(12.dp),
-            verticalAlignment=Alignment.CenterVertically,
-        ) {
-            Surface(color=CommaDesign.Blue.copy(alpha=0.10f),shape=RoundedCornerShape(50)) {
-                CommaFallbackIcon(glyph,Modifier.padding(9.dp))
+            // 직접 설정 스테퍼는 깨우는 시각 왼쪽 빈자리에 둔다: 가로 창에서도 시각이 스크롤 없이 보이게
+            Column(verticalArrangement = Arrangement.spacedBy(CommaDimens.chipGap)) {
+                if (direct) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(CommaDimens.chipGap)) {
+                        CommaStepButton("−", { onStep(-1) }, enabled = minutes > 1, description = "휴식 시간 5분 줄이기")
+                        CommaStepButton("${minutes}분", onInput, description = "휴식 시간 직접 입력")
+                        CommaStepButton("+", { onStep(1) }, enabled = minutes < 180, description = "휴식 시간 5분 늘리기")
+                    }
+                }
+                Text("이때 깨워 드려요", style = MaterialTheme.typography.bodyLarge, color = colors.textTertiary)
             }
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                Text(label,color=CommaDesign.Muted,style=MaterialTheme.typography.bodyMedium)
-                Text(value,style=MaterialTheme.typography.titleMedium)
-                Text(detail,color=CommaDesign.Muted,style=MaterialTheme.typography.bodySmall)
-            }
+            Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ui.nowMillis + minutes * 60_000L)),
+                style = CommaType.clock, color = colors.text, maxLines = 1)
         }
     }
 }

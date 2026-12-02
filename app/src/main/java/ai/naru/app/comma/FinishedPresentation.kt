@@ -55,3 +55,24 @@ internal fun finishedSaveStatus(ui: RestUiState): String {
         else -> "기록 저장 여부 확인 중"
     }
 }
+
+/** 쉼표 종료 화면에서 "완료"·"새로운 휴식 설정"을 누를 때 저장할 피드백 */
+internal data class FinishedFeedback(
+    val sessionId: String,
+    val satisfaction: Int,
+    val temperature: TemperatureFeedback,
+)
+
+/**
+ * 피드백 줄이 보이고(DEMO·Mock 아님, 아직 저장 전) 온도와 만족도를 둘 다 골랐을 때만 저장할 값을 만든다.
+ * 하나라도 빠지면 null: 저장하지 않고 화면만 떠난다.
+ */
+internal fun finishedFeedbackToSubmit(
+    sessionId: String?,
+    feedbackVisible: Boolean,
+    satisfaction: Int,
+    temperature: TemperatureFeedback?,
+): FinishedFeedback? {
+    if (!feedbackVisible || sessionId == null || temperature == null || satisfaction !in 1..5) return null
+    return FinishedFeedback(sessionId, satisfaction, temperature)
+}

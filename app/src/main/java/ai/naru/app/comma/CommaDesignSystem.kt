@@ -34,6 +34,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import java.util.Locale
@@ -175,33 +177,37 @@ internal data class CommaNote(val text: String, val kind: CommaNoteKind = CommaN
 /** 하단 바: 왼쪽 아이콘 + 안내 한 줄, 오른쪽 버튼 (피그마 높이 50) */
 @Composable
 internal fun CommaBottomBar(note: CommaNote?, actions: @Composable RowScope.() -> Unit) {
-    val colors = NaruTheme.colors
     Row(
         Modifier.fillMaxWidth().heightIn(min = CommaDimens.bottomButtonHeight),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(NaruSpacing.gap),
     ) {
-        Row(
-            Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(NaruSpacing.small),
-        ) {
-            note?.let {
-                val tint = if (it.kind == CommaNoteKind.WARNING) colors.danger else colors.textTertiary
-                Icon(
-                    when (it.kind) {
-                        CommaNoteKind.CHECK -> NaruIcons.Check
-                        CommaNoteKind.INFO -> NaruIcons.Info
-                        CommaNoteKind.WARNING -> NaruIcons.Warning
-                    },
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(CommaDimens.smallIcon),
-                )
-                Text(it.text, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 2)
-            }
-        }
+        Box(Modifier.weight(1f)) { note?.let { CommaNoteLine(it) } }
         Row(horizontalArrangement = Arrangement.spacedBy(NaruSpacing.small), content = actions)
+    }
+}
+
+/** 하단 안내 한 줄 (아이콘 + 작은 회색 글자, WARNING은 빨강). 하단 바 밖에서도 같은 톤으로 쓴다. */
+@Composable
+internal fun CommaNoteLine(note: CommaNote, modifier: Modifier = Modifier) {
+    val colors = NaruTheme.colors
+    val tint = if (note.kind == CommaNoteKind.WARNING) colors.danger else colors.textTertiary
+    Row(
+        modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(NaruSpacing.small),
+    ) {
+        Icon(
+            when (note.kind) {
+                CommaNoteKind.CHECK -> NaruIcons.Check
+                CommaNoteKind.INFO -> NaruIcons.Info
+                CommaNoteKind.WARNING -> NaruIcons.Warning
+            },
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(CommaDimens.smallIcon),
+        )
+        Text(note.text, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 2)
     }
 }
 

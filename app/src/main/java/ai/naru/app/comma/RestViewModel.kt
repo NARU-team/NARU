@@ -787,8 +787,9 @@ class RestViewModel(application: Application) : AndroidViewModel(application) {
             satisfaction = satisfaction,
             temperatureFeedback = temperatureFeedback,
             submittedAt = clock.wallMillis(),
-        ) { saved ->
-            message = if (saved) "피드백을 저장했습니다." else "피드백을 다시 저장하지 않았습니다."
+        ) {
+            // 결과는 쉼표 종료 화면 하단 안내("피드백을 저장했어요"/"저장하지 못했어요")가 보여준다.
+            // 여기서 message를 띄우면 같은 내용의 다이얼로그가 겹친다.
             publish()
         }
     }

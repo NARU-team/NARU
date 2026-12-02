@@ -18,7 +18,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,6 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Date
 import java.util.Locale
 
@@ -65,25 +71,50 @@ internal fun CommaFinishedScreen(
     val saveIssue = ui.history.pendingCount > 0 || ui.history.error != null
     val excludedFromPersonalization = ui.isDemo || ui.isMock
 
+    // 저장을 요청한 뒤 떠날 곳. null이면 아직 요청 전
+    var pendingExit by rememberSaveable(record?.id) { mutableStateOf<FinishedExit?>(null) }
+    var saveResult by rememberSaveable(record?.id) { mutableStateOf<Boolean?>(null) }
     val alreadySubmitted = feedbackSubmitted || record?.feedbackSubmittedAt != null
     val showFeedback = !excludedFromPersonalization && !alreadySubmitted
-    // 피그마처럼 피드백은 따로 저장 버튼 없이, 화면을 떠나는 버튼을 누를 때 둘 다 골랐으면 저장한다
-    val submitIfReady: () -> Unit = {
-        finishedFeedbackToSubmit(record?.id, showFeedback, satisfaction, temperatureFeedback)?.let {
-            onSubmitFeedback(it.sessionId, it.satisfaction, it.temperature)
+    val latestUi by rememberUpdatedState(ui)
+    val leave: (FinishedExit) -> Unit = { if (it == FinishedExit.HOME) onHome() else onNewRest() }
+    // 피그마처럼 따로 저장 버튼 없이, 화면을 떠나는 버튼을 누를 때 둘 다 골랐으면 저장한다.
+    // 저장할 게 있으면 Room 갱신을 확인한 뒤 결과를 짧게 보여주고 떠난다.
+    val exitWithFeedback: (FinishedExit) -> Unit = { exit ->
+        val feedback = finishedFeedbackToSubmit(record?.id, showFeedback, satisfaction, temperatureFeedback)
+        if (feedback == null) {
+            leave(exit)
+        } else {
+            onSubmitFeedback(feedback.sessionId, feedback.satisfaction, feedback.temperature)
             feedbackSubmitted = true
+            pendingExit = exit
         }
     }
+    pendingExit?.let { exit ->
+        LaunchedEffect(exit) {
+            val id = record?.id
+            if (saveResult == null && id != null) {
+                saveResult = withTimeoutOrNull(FinishedFeedbackTiming.SAVE_WAIT_MILLIS) {
+                    snapshotFlow { finishedFeedbackSaved(latestUi.history.records, id) }.first { it }
+                } ?: false
+            }
+            delay(FinishedFeedbackTiming.NOTICE_MILLIS)
+            leave(exit)
+        }
+    }
+    val feedbackHint = if (showFeedback) finishedFeedbackHint(satisfaction, temperatureFeedback) else null
 
     CommaDesignTheme {
         CommaFigmaScreen(
             title = if (ui.isDemo) "[DEMO] 쉼표 종료" else "쉼표 종료",
             onBack = onHome,
             bottomBar = {
+                val leaving = pendingExit != null
                 val actions: @Composable RowScope.() -> Unit = {
                     val buttonModifier = Modifier.heightIn(min = CommaDimens.bottomButtonHeight)
-                    NaruSecondaryButton("새로운 휴식 설정", { submitIfReady(); onNewRest() }, buttonModifier)
-                    NaruPrimaryButton("완료", { submitIfReady(); onHome() }, buttonModifier)
+                    NaruSecondaryButton("새로운 휴식 설정", { exitWithFeedback(FinishedExit.NEW_REST) }, buttonModifier,
+                        enabled = !leaving)
+                    NaruPrimaryButton("완료", { exitWithFeedback(FinishedExit.HOME) }, buttonModifier, enabled = !leaving)
                 }
                 if (showFeedback) {
                     Row(
@@ -91,20 +122,30 @@ internal fun CommaFinishedScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(NaruSpacing.gap),
                     ) {
-                        FeedbackRow(
-                            temperatureFeedback, { temperatureFeedback = it },
-                            satisfaction, { satisfaction = it },
-                            Modifier.weight(1f),
-                        )
+                        // 안내는 피드백 줄 바로 아래, 하단 안내 문구와 같은 톤으로
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(CommaDimens.textGap)) {
+                            FeedbackRow(
+                                temperatureFeedback, { temperatureFeedback = it },
+                                satisfaction, { satisfaction = it },
+                                Modifier.fillMaxWidth(),
+                            )
+                            feedbackHint?.let { CommaNoteLine(CommaNote(it, CommaNoteKind.INFO)) }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(NaruSpacing.small), content = actions)
                     }
                 } else {
                     CommaBottomBar(
-                        CommaNote(
-                            if (alreadySubmitted) "피드백을 저장했어요. 같은 휴식에는 한 번만 저장해요"
-                            else "새 휴식은 설정 화면에서 시작해요. 저장 중인 이전 기록은 유지돼요",
-                            CommaNoteKind.INFO,
-                        ),
+                        when {
+                            // 저장 요청 후: Room 갱신을 확인하기 전에는 저장했다고 말하지 않는다
+                            leaving && saveResult == null -> CommaNote("피드백을 저장하는 중이에요", CommaNoteKind.INFO)
+                            leaving && saveResult == false ->
+                                CommaNote("피드백을 저장하지 못했어요", CommaNoteKind.WARNING)
+                            leaving || record?.feedbackSubmittedAt != null ||
+                                (record != null && finishedFeedbackSaved(ui.history.records, record.id)) ->
+                                CommaNote("피드백을 저장했어요", CommaNoteKind.CHECK)
+                            else -> CommaNote("새 휴식은 설정 화면에서 시작해요. 저장 중인 이전 기록은 유지돼요",
+                                CommaNoteKind.INFO)
+                        },
                         actions,
                     )
                 }
@@ -215,6 +256,9 @@ private fun FinishedBanner(record: RestRecord?, plannedMinutes: Int, attentionCo
         }
     }
 }
+
+/** 쉼표 종료 화면을 떠나는 곳 */
+private enum class FinishedExit { HOME, NEW_REST }
 
 /** 결과 카드 공통 틀: 아이콘 + 이름 → 큰 값 → (내용) … 아래 한 줄 */
 @Composable

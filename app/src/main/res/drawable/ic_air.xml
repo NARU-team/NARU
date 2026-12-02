@@ -1,11 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Material Symbols "air" (Outlined), Apache License 2.0, https://github.com/google/material-design-icons -->
+<!-- 피그마 v3 나루 전용 아이콘 "ic_naru_wind" (Pleos Iconography: Outlined, 둥근 끝선·이음) (이슈 #83). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="960"
-    android:viewportHeight="960">
-    <group android:translateX="-0" android:translateY="960">
-        <path android:fillColor="#FF000000" android:pathData="M460-160q-50 0-85-35t-35-85h80q0 17 11.5 28.5T460-240q17 0 28.5-11.5T500-280q0-17-11.5-28.5T460-320H80v-80h380q50 0 85 35t35 85q0 50-35 85t-85 35ZM80-560v-80h540q26 0 43-17t17-43q0-26-17-43t-43-17q-26 0-43 17t-17 43h-80q0-59 40.5-99.5T620-840q59 0 99.5 40.5T760-700q0 59-40.5 99.5T620-560H80Zm660 320v-80q26 0 43-17t17-43q0-26-17-43t-43-17H80v-80h660q59 0 99.5 40.5T880-380q0 59-40.5 99.5T740-240Z" />
-    </group>
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <path
+        android:pathData="M4 12H18.6667C19.3259 12 19.9704 11.8045 20.5186 11.4382C21.0667 11.072 21.494 10.5514 21.7463 9.94228C21.9986 9.33319 22.0646 8.66297 21.936 8.01637C21.8073 7.36976 21.4899 6.77582 21.0237 6.30964C20.5575 5.84347 19.9636 5.526 19.317 5.39738C18.6704 5.26876 18.0001 5.33478 17.3911 5.58707C16.782 5.83936 16.2614 6.2666 15.8951 6.81477C15.5288 7.36293 15.3333 8.0074 15.3333 8.66667"
+        android:strokeColor="#FF131417"
+        android:strokeWidth="1.9871"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M4 17.3333H24C24.6593 17.3333 25.3037 17.5288 25.8519 17.8951C26.4001 18.2614 26.8273 18.782 27.0796 19.3911C27.3319 20.0001 27.3979 20.6704 27.2693 21.317C27.1407 21.9636 26.8232 22.5575 26.357 23.0237C25.8908 23.4899 25.2969 23.8073 24.6503 23.936C24.0037 24.0646 23.3335 23.9986 22.7244 23.7463C22.1153 23.494 21.5947 23.0667 21.2284 22.5186C20.8622 21.9704 20.6667 21.3259 20.6667 20.6667"
+        android:strokeColor="#FF131417"
+        android:strokeWidth="1.9871"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M4 22.6667H12"
+        android:strokeColor="#FF131417"
+        android:strokeWidth="1.9871"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 </vector>

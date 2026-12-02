@@ -33,8 +33,6 @@ import androidx.compose.ui.unit.dp
 /** 화면에서 누를 수 있는 동작 묶음. 화면은 무엇을 할지 모르고 호출만 한다. */
 data class CampingActions(
     val onStart: () -> Unit = {},
-    val onSelectSite: (Site) -> Unit = {},
-    val onRetrySites: () -> Unit = {},
     val onConfirmArrival: () -> Unit = {},
     val bedtime: BedtimeActions = BedtimeActions(),
     val onToggleSound: () -> Unit = {},
@@ -126,14 +124,7 @@ private fun StageContent(state: CampingUiState, actions: CampingActions) {
             }
         }
 
-        CampingStage.ARRIVAL_CHECK -> ArrivalContent(
-            sites = state.sites,
-            arrival = state.arrival,
-            onSelectSite = actions.onSelectSite,
-            onConfirm = actions.onConfirmArrival,
-            sitesUnavailable = state.sitesUnavailable,
-            onRetrySites = actions.onRetrySites,
-        )
+        CampingStage.ARRIVAL_CHECK -> ArrivalContent(arrival = state.arrival, onConfirm = actions.onConfirmArrival)
 
         CampingStage.BEDTIME_PREP -> BedtimeContent(bedtime = state.bedtime, actions = actions.bedtime)
 

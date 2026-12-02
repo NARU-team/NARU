@@ -85,7 +85,7 @@ UI (Compose) → ViewModel / 세션 서비스 → 규칙 엔진
 추가 규칙:
 
 - 배터리 감시는 폴링하지 말고 `registerEvBatteryStateOfCharge`를 구독한다.
-- 위치는 `getLastKnownLocation`이 `null`이거나 SDK 미지원이면 시연 지역 수동 선택으로 대체한다.
+- 위치는 `getLastKnownLocation`이 `null`이거나 SDK 미지원이면(권한 없음·서버 실패 포함) "차량 위치를 확인하지 못했어요" 안내와 [다시 찾기]를 보여 준다. 값을 추정하지 않는다. 시연 지역 수동 선택은 없앴다 (팀 결정, 이슈 #89).
 - TTS는 `ON_DEVICE` 모드, locale `ko-KR`을 쓴다.
 - Distraction Optimization은 선언하지 않는다.
 - 리스너와 콜백은 등록한 곳에서 해제한다.

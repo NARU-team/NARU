@@ -32,32 +32,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import java.time.LocalTime
 
-/** 도착 단계: 장소를 고르고 3단계 안내 카드를 본다. */
+/** 도착 단계 (옛 화면): 3단계 안내 카드를 본다. 장소는 차량 위치로 찾는다 (시연 지역 고르기는 없앰, 이슈 #89) */
 @Composable
 fun ArrivalContent(
-    sites: List<Site>,
     arrival: ArrivalState?,
-    onSelectSite: (Site) -> Unit,
     onConfirm: () -> Unit,
-    sitesUnavailable: Boolean = false,
-    onRetrySites: () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(text = "어디에서 머무르나요?", style = MaterialTheme.typography.titleLarge)
-        if (sitesUnavailable && sites.isEmpty()) {
-            Text(text = "장소 정보를 불러오지 못했어요. 네트워크 연결을 확인해 주세요.", style = MaterialTheme.typography.bodyLarge)
-            OutlinedButton(onClick = onRetrySites) { Text("다시 불러오기") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (site in sites) {
-                FilterChip(
-                    selected = arrival?.site?.id == site.id,
-                    onClick = { onSelectSite(site) },
-                    label = { Text(text = site.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(8.dp)) },
-                )
-            }
-        }
-
+        Text(text = "도착 안내", style = MaterialTheme.typography.titleLarge)
         if (arrival != null) {
             ArrivalCard(arrival)
             Button(onClick = onConfirm) {
@@ -124,9 +106,7 @@ private fun ArrivalContentPreview() {
     val conditions = SiteConditions(NightWeather(9f, Precipitation.NONE, false), listOf(LocalTime.of(2, 40)))
     NaruTheme {
         ArrivalContent(
-            sites = listOf(site),
             arrival = ArrivalState(site, conditions, ArrivalAssessment(ArrivalGrade.MOVE, listOf(ArrivalReason.NightHighTide(LocalTime.of(2, 40))))),
-            onSelectSite = {},
             onConfirm = {},
         )
     }

@@ -5,7 +5,6 @@ import ai.naru.app.camping.arrival.Alternatives
 import ai.naru.app.camping.arrival.AlternativesState
 import ai.naru.app.camping.arrival.NearbyPlace
 import ai.naru.app.camping.arrival.NightWeather
-import kotlin.math.roundToInt
 import ai.naru.app.camping.arrival.MapProjection
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,8 +15,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import ai.naru.app.location.LatLng
-import ai.naru.app.ui.components.BadgeTone
-import ai.naru.app.ui.components.NaruBadge
 import ai.naru.app.ui.components.NaruBottomBar
 import ai.naru.app.ui.components.NaruCard
 import ai.naru.app.ui.components.NaruPrimaryButton
@@ -25,7 +22,6 @@ import ai.naru.app.ui.components.NaruSecondaryButton
 import ai.naru.app.ui.components.NaruSkeleton
 import ai.naru.app.ui.theme.NaruIcons
 import ai.naru.app.ui.theme.NaruShapes
-import ai.naru.app.ui.theme.NaruSpacing
 import ai.naru.app.ui.theme.NaruTheme
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
@@ -59,10 +55,18 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ai.naru.app.ui.theme.Pretendard
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 
 /**
- * 피그마 v3 "다른 곳 찾기" (이슈 #72). 왼쪽 네이버 정적 지도, 오른쪽 후보 카드 3장.
- * 지도는 중심·레벨을 고정해 받고, 마커·점선(직선)·바람 원은 앱이 그린다.
+ * 피그마 v3 "다른 곳 찾기" (이슈 #72 → 겉 디자인 #89). 왼쪽 네이버 정적 지도, 오른쪽 후보 카드 3장.
+ * 지도는 중심·레벨을 고정해 받고, 마커·점선(직선)·바람 원은 앱이 그린다. 값은 피그마 px ÷ 2.
  */
 @Composable
 internal fun AlternativesContent(
@@ -74,42 +78,65 @@ internal fun AlternativesContent(
     val colors = NaruTheme.colors
     val (badge, reason) = remember(arrival) { Alternatives.reason(arrival.assessment, arrival.conditions) }
     var selected by remember(state.places) { mutableIntStateOf(0) }
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(ALT_SECTION_GAP)) {
+        // head: 📍 조회 줄 → 제목 26/31 Bold → 이유 13/16, 오른쪽 주황 배지 (피그마 head·badge_warn)
         Row(verticalAlignment = Alignment.Top) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(NaruIcons.Location, contentDescription = null, tint = colors.text, modifier = Modifier.size(12.dp))
+                    val time = arrival.fetchedAt?.let { ", ${it.format(altHhmm)}" } ?: ""
+                    Text(text = "${arrival.site.name.removeSuffix(" (시연)")}$time 확인", style = MaterialTheme.typography.bodyMedium, color = colors.textDescription)
+                }
                 val title = when {
                     state.loading -> "가까운 곳을 찾고 있어요"
                     state.places.isEmpty() -> "가까운 곳을 찾지 못했어요"
                     else -> "가까운 곳 ${state.places.size}곳을 찾았어요"
                 }
-                Text(text = title, style = MaterialTheme.typography.headlineMedium, color = colors.text)
-                Text(
-                    text = if (state.places.isEmpty() && !state.loading) "$reason 근처 등록 야영장 정보를 불러오지 못했어요." else if (state.sortedByWind) "$reason 바람이 덜 부는 곳을 먼저 골랐어요." else if (Alternatives.minDistanceKm(arrival.assessment) > 0) "$reason 같은 예보 범위(2.5km) 밖에서 가까운 등록 야영장을 골랐어요." else "$reason 가까운 등록 야영장을 골랐어요.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textTertiary,
-                )
+                Text(text = title, style = AltTitleStyle, color = colors.text)
+                val detail = when {
+                    state.places.isEmpty() && !state.loading -> "근처 등록 야영장 정보를 불러오지 못했어요"
+                    state.sortedByWind -> "바람이 덜 부는 곳을 먼저 골랐어요"
+                    Alternatives.minDistanceKm(arrival.assessment) > 0 -> "같은 예보 범위(2.5km) 밖에서 가까운 등록 야영장을 골랐어요"
+                    else -> "가까운 등록 야영장을 골랐어요"
+                }
+                Text(text = "$reason $detail", style = AltSubtitleStyle, color = colors.textDescription)
             }
-            NaruBadge(badge, BadgeTone.WARNING, icon = NaruIcons.Wind)
+            WarnBadge(badge)
         }
-        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
-            MapPanel(state, selected, "$badge 지역", actions, Modifier.weight(1.3f).fillMaxHeight())
-            Column(modifier = Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(NaruSpacing.small)) {
+        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MapPanel(state, selected, "$badge 지역", actions, Modifier.weight(962f).fillMaxHeight())
+            Column(modifier = Modifier.weight(618f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.loading) {
-                    repeat(3) { NaruSkeleton(Modifier.fillMaxWidth().weight(1f)) }
+                    repeat(3) { NaruSkeleton(Modifier.fillMaxWidth().weight(1f), NaruShapes.card) }
                 } else {
                     state.places.forEachIndexed { i, place ->
                         PlaceCard(i + 1, place, state.weather[place.id], selected == i, { selected = i }, Modifier.fillMaxWidth().weight(1f))
                     }
+                    repeat(3 - state.places.size.coerceAtMost(3)) { Spacer(Modifier.weight(1f)) }
                 }
+                Text(text = "한국관광공사 고캠핑 정보 · 지도 ⓒ NAVER Corp.", style = AltSourceStyle, color = colors.textDescription)
             }
         }
-        NaruBottomBar(note = "추천한 곳도 현장 상황은 직접 확인해 주세요. 출처: 한국관광공사 고캠핑, 지도 ⓒ NAVER Corp.") {
+        NaruBottomBar(note = "추천한 곳도 현장 상황은 직접 확인해 주세요") {
             NaruSecondaryButton(text = "그래도 여기서 쉴게요", onClick = actions.onStayHere)
             val target = state.places.getOrNull(selected)
             if (target != null) {
                 NaruPrimaryButton(text = "${selected + 1}번으로 안내받기", onClick = { actions.onGuideTo(target) })
             }
         }
+    }
+}
+
+/** 피그마 badge_warn: 연주황 바탕 + 주황 점 6 + 13/16 글자 */
+@Composable
+private fun WarnBadge(text: String) {
+    Row(
+        modifier = Modifier.height(26.dp).clip(NaruShapes.pill).background(WARN_BADGE_BG).padding(horizontal = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(WARN_BADGE_DOT))
+        Text(text = text, style = AltSubtitleStyle.copy(fontWeight = FontWeight.Medium), color = WARN_BADGE_TEXT)
     }
 }
 
@@ -125,14 +152,23 @@ private fun MapPanel(state: AlternativesState, selected: Int, legend: String, ac
             origin?.let { o -> MapProjection.fitLevel(o, state.places.map { LatLng(it.lat, it.lon) }, w, h, MAP_MARGIN) }
         }
         var bitmap by remember(origin, level, w, h) { mutableStateOf<Bitmap?>(null) }
+        // 요청이 끝나기 전에는 실패로 보지 않는다 (예전엔 이미지가 오기 전부터 "불러오지 못했어요"가 떴음, 이슈 #89)
+        var mapFailed by remember(origin, level, w, h) { mutableStateOf(false) }
         LaunchedEffect(origin, level, w, h, state.loading) {
             if (origin == null || level == null || state.loading) return@LaunchedEffect
-            bitmap = actions.loadMap(origin, level, w, h)
+            mapFailed = false
+            for (attempt in 0 until MAP_ATTEMPTS) {
+                bitmap = actions.loadMap(origin, level, w, h)
+                if (bitmap != null) return@LaunchedEffect
+                kotlinx.coroutines.delay(MAP_RETRY_DELAY_MS * (attempt + 1))
+            }
+            // 여러 번 시도해도 못 받으면 사실대로 알린다 (값을 지어내지 않음, AGENTS 5장)
+            mapFailed = true
         }
         bitmap?.let {
             Image(it.asImageBitmap(), contentDescription = "근처 후보 지도", contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
         } ?: Text(
-            text = if (state.loading) "지도를 불러오는 중…" else "지도를 불러오지 못했어요",
+            text = if (mapFailed && !state.loading) "지도를 불러오지 못했어요" else "지도를 불러오는 중…",
             style = MaterialTheme.typography.labelMedium,
             color = colors.textTertiary,
             modifier = Modifier.align(Alignment.Center),
@@ -183,11 +219,8 @@ private fun MapPanel(state: AlternativesState, selected: Int, legend: String, ac
                         Text(text = "${i + 1}", style = MaterialTheme.typography.labelMedium, color = Color.White)
                     }
                     // 칩은 선택한 후보에만 (후보끼리 가까우면 칩이 겹쳐 읽을 수 없었음)
-                    if (isSelected) {
-                        val minutes = Alternatives.driveMinutes(place.distanceKm)
-                        val wind = state.weather[place.id]?.maxWindMs?.let { " · ${it.roundToInt()}m/s" } ?: ""
-                        MapLabel("${place.name} ${minutes}분$wind", accent)
-                    }
+                    // 캡슐에는 장소 이름만 (거리·바람은 오른쪽 카드에 있음, 유저 요청)
+                    if (isSelected) MapLabel(place.name, accent)
                 }
             }
         }
@@ -245,46 +278,83 @@ private const val MARKER_GAP = 32f
 /** 지도 가장자리 여백. 번호 마커·칩이 잘리지 않게 */
 private const val MAP_MARGIN = 56
 
+/**
+ * 피그마 place_card: 흰 카드(선택이면 파란 테두리 2) · 여백 13 · 번호 원 20(선택 파랑 / 나머지 진회색) + 이름 15/18 SemiBold ·
+ * "4.2km, 차로 9분" 12/14 · 꼬리표(바람 약함 파랑, 시설 회색) 19 높이
+ */
 @Composable
 private fun PlaceCard(number: Int, place: NearbyPlace, weather: NightWeather?, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val colors = NaruTheme.colors
     NaruCard(
         modifier = if (selected) modifier.border(BorderStroke(2.dp, colors.accent), NaruShapes.card) else modifier,
         onClick = onClick,
+        contentPadding = PaddingValues(13.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 Box(
-                    modifier = Modifier.size(22.dp).clip(CircleShape).background(if (selected) colors.accent else colors.primaryButton),
+                    modifier = Modifier.size(20.dp).clip(CircleShape).background(if (selected) colors.accent else NUM_GRAY),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(text = "$number", style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryButton)
+                    Text(text = "$number", style = AltNumStyle, color = Color.White)
                 }
-                Text(text = place.name, style = MaterialTheme.typography.titleMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(text = place.name, style = AltNameStyle, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(
-                text = "%.1fkm, 차로 약 %d분".format(place.distanceKm, Alternatives.driveMinutes(place.distanceKm)),
+                text = "%.1fkm, 차로 %d분".format(place.distanceKm, Alternatives.driveMinutes(place.distanceKm)),
                 style = MaterialTheme.typography.bodyMedium,
-                color = colors.textSecondary,
-            )
-            Alternatives.windLabel(weather)?.let { label ->
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (weather?.strongWind == true) colors.warningIcon else colors.accent,
-                    modifier = Modifier.clip(NaruShapes.pill)
-                        .background(if (weather?.strongWind == true) colors.warningBadge else colors.accentContainer)
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-            }
-            val tags = listOfNotNull(nearbyPermissionText(place)) + place.facilities.take(2)
-            Text(
-                text = tags.joinToString(" · "),
-                style = MaterialTheme.typography.labelMedium,
                 color = colors.textTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Alternatives.windLabel(weather)?.let { label ->
+                    val strong = weather?.strongWind == true
+                    Tag(label, if (strong) colors.danger else colors.accent, if (strong) colors.warningBadge else TAG_BLUE)
+                }
+                for (facility in place.facilities.take(2)) Tag(facility, colors.textTertiary, TAG_GRAY)
+            }
         }
     }
 }
+
+@Composable
+private fun Tag(text: String, fg: Color, bg: Color) {
+    Text(
+        text = text,
+        style = AltTagStyle,
+        color = fg,
+        maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal = 7.dp, vertical = 3.dp),
+    )
+}
+
+private val altHhmm: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+
+/** 지도 이미지 요청 횟수와 다시 시도 간격 (1초, 2초 …) */
+private const val MAP_ATTEMPTS = 3
+private const val MAP_RETRY_DELAY_MS = 1000L
+
+private val ALT_SECTION_GAP = 14.dp
+private val WARN_BADGE_BG = Color(0xFFFFF1E6)
+private val WARN_BADGE_DOT = Color(0xFFF2711C)
+private val WARN_BADGE_TEXT = Color(0xFFD9480F)
+private val NUM_GRAY = Color(0xFF4E5968)
+private val TAG_BLUE = Color(0xFFE8F3FF)
+private val TAG_GRAY = Color(0xFFF2F4F6)
+
+/** 피그마 "가까운 곳 3곳을 찾았어요" 52/62px Bold */
+private val AltTitleStyle = TextStyle(fontFamily = Pretendard, fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold)
+
+/** 이유 줄·배지 26/31px */
+private val AltSubtitleStyle = TextStyle(fontFamily = Pretendard, fontSize = 13.sp, lineHeight = 16.sp)
+
+/** 후보 이름 30/36px SemiBold */
+private val AltNameStyle = TextStyle(fontFamily = Pretendard, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+
+/** 번호 원 글자 */
+private val AltNumStyle = TextStyle(fontFamily = Pretendard, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold)
+
+/** 꼬리표 22/26px */
+private val AltTagStyle = TextStyle(fontFamily = Pretendard, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
+
+/** 출처 20/24px */
+private val AltSourceStyle = TextStyle(fontFamily = Pretendard, fontSize = 10.sp, lineHeight = 12.sp)

@@ -245,8 +245,6 @@ private fun NaruApp(app: NaruApplication) {
 
                 // 피그마 v2 도착 안내 (이슈 #35)
                 CampingStage.ARRIVAL_CHECK -> ArrivalScreen(
-                    sites = state.sites,
-                    sitesUnavailable = state.sitesUnavailable,
                     loadingSite = state.loadingSite,
                     arrival = state.arrival,
                     narration = state.narration,
@@ -264,9 +262,6 @@ private fun NaruApp(app: NaruApplication) {
                         onChoosePlaceType = campingViewModel::choosePlaceType,
                         onChoosePlace = campingViewModel::choosePlace,
                         onBack = campingViewModel::back,
-                        onSelectSite = campingViewModel::selectSite,
-                        onRetrySites = campingViewModel::loadSites,
-                        onChangeSite = campingViewModel::changeSite,
                         onRetry = campingViewModel::retryConditions,
                         onConfirm = campingViewModel::confirmArrival,
                     ),
@@ -357,8 +352,6 @@ private fun NaruApp(app: NaruApplication) {
                         state = state,
                         actions = CampingActions(
                             onStart = campingViewModel::start,
-                            onSelectSite = campingViewModel::selectSite,
-                            onRetrySites = campingViewModel::loadSites,
                             onConfirmArrival = campingViewModel::confirmArrival,
                             bedtime = BedtimeActions(
                                 onAdjustTemperature = campingViewModel::adjustTemperature,

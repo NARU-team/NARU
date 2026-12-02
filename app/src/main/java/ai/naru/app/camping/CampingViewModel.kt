@@ -113,10 +113,6 @@ data class CampingUiState(
     val lastEndReason: EndReason? = null,
     /** 사용자에게 보여줄 안내 (예: P가 아니라 시작 불가) */
     val message: String? = null,
-    /** 도착 단계: 고를 수 있는 장소 */
-    val sites: List<Site> = emptyList(),
-    /** 도착 단계: 장소 목록을 불러오지 못함 (서버 연결 실패) */
-    val sitesUnavailable: Boolean = false,
     /** 도착 단계: 고른 장소의 오늘 밤 정보를 불러오는 중 */
     val loadingSite: Site? = null,
     /** 도착 단계: 차량 위치로 장소를 찾는 중 (이슈 #44) */
@@ -336,7 +332,6 @@ class CampingViewModel(
                 checkBatteryLimit()
             }
         }
-        loadSites()
         refreshHomeStatus()
         viewModelScope.launch {
             val records = recordStore.load()
@@ -350,19 +345,6 @@ class CampingViewModel(
             val cabin = (vehicle.getCabinTemperature() as? VehicleResult.Success)?.value
             val outside = (vehicle.getOutsideTemperature() as? VehicleResult.Success)?.value
             _state.update { it.copy(cabinTempC = cabin, outsideTempC = outside) }
-        }
-    }
-
-    /** 장소 목록을 불러온다. 실패하면 화면에 다시 시도를 보여준다. */
-    fun loadSites() {
-        viewModelScope.launch {
-            val sites = try {
-                siteRepository.sites()
-            } catch (e: Exception) {
-                logWarning("장소 목록을 불러오지 못함", e)
-                null
-            }
-            _state.update { it.copy(sites = sites ?: it.sites, sitesUnavailable = sites == null) }
         }
     }
 
@@ -388,7 +370,7 @@ class CampingViewModel(
      * 차량 위치로 도착 장소를 찾는다 (기획서 "위치와 장소 유형… 조회", 이슈 #44).
      * - 근처 실제 야영장(고캠핑)이 있으면 가까운 3곳을 먼저 보여 준다 ([지금 이 자리] → 장소 유형)
      * - 없으면 시연 지역 근처는 바로 판정, 아니면 현재 위치의 날씨·일출·물때를 받아 두고 장소 유형을 묻는다
-     * - 권한 없음·미지원·위치 없음·서버 실패면 시연 지역 고르기로 대체
+     * - 권한 없음·미지원·위치 없음·서버 실패면 "위치를 확인하지 못했어요" + [다시 찾기] (시연 지역 고르기는 없앰, 이슈 #89)
      */
     fun locate() {
         if (_state.value.stage != CampingStage.ARRIVAL_CHECK || !location.hasPermission()) return
@@ -400,18 +382,18 @@ class CampingViewModel(
             if (_state.value.stage != CampingStage.ARRIVAL_CHECK) return@launch
             if (located == null) {
                 _state.update { it.copy(locating = false) }
-                logWarning("위치로 장소를 찾지 못해 시연 지역 고르기로 대체")
+                logWarning("위치로 장소를 찾지 못함 (위치 없음 또는 서버 실패)")
                 return@launch
             }
             // 시연 지역 근처여도 먼저 근처 실제 야영장 3곳을 보여 준다 (사용자 피드백 2026-11-15).
-            // 근처 야영장 조회가 끝날 때까지 로딩 화면을 유지한다 (중간에 시연 지역 목록이 잠깐 보이지 않게)
+            // 근처 야영장 조회가 끝날 때까지 로딩 화면을 유지한다 (중간에 실패 화면이 잠깐 보이지 않게)
             val nearby = siteRepository.nearby(here).orEmpty()
             if (_state.value.stage != CampingStage.ARRIVAL_CHECK) return@launch
             when {
                 nearby.isNotEmpty() -> _state.update { it.copy(locating = false, hereConditions = located.conditions, nearbyPlaces = nearby) }
                 located.site != null -> {
                     _state.update { it.copy(locating = false) }
-                    showArrival(_state.value.sites.firstOrNull { it.id == located.site.id } ?: located.site, located.conditions, retried = false)
+                    showArrival(located.site, located.conditions, retried = false)
                 }
                 else -> _state.update { it.copy(locating = false, hereConditions = located.conditions, nearbyPlaces = emptyList()) }
             }
@@ -424,7 +406,7 @@ class CampingViewModel(
      */
     fun choosePlace(place: NearbyPlace) {
         locateJob?.cancel()
-        _state.update { it.copy(loadingPlace = place) }
+        _state.update { it.copy(loadingPlace = place, locating = false) }
         viewModelScope.launch {
             val located = siteRepository.conditionsAt(LatLng(place.lat, place.lon))
             if (_state.value.stage != CampingStage.ARRIVAL_CHECK || _state.value.loadingPlace != place) return@launch
@@ -502,13 +484,6 @@ class CampingViewModel(
         }
     }
 
-    /** 도착 단계에서 장소를 고르면 오늘 밤 정보를 불러와 규칙으로 판정한다. */
-    fun selectSite(site: Site) {
-        locateJob?.cancel()
-        _state.update { it.copy(locating = false, hereConditions = null) }
-        loadConditions(site, retried = false)
-    }
-
     /** 조회 실패일 때 한 번만 다시 불러온다 (피그마: "다시 시도는 한 번만 해요") */
     fun retryConditions() {
         val arrival = _state.value.arrival ?: return
@@ -583,14 +558,6 @@ class CampingViewModel(
         weather = (weather ?: NightWeather(minTempC = DEMO_MIN_TEMP_C, precipitation = Precipitation.NONE, strongWind = true))
             .copy(strongWind = true, maxWindMs = DEMO_WIND_MS),
     )
-
-    /** [장소 바꾸기]: 장소 고르기로 돌아간다 */
-    fun changeSite() {
-        if (_state.value.stage != CampingStage.ARRIVAL_CHECK) return
-        stopNarration()
-        locateJob?.cancel()
-        _state.update { it.copy(arrival = null, alternatives = null, loadingSite = null, hereConditions = null, locating = false, nearbyPlaces = emptyList(), loadingPlace = null) }
-    }
 
     private fun loadConditions(site: Site, retried: Boolean) {
         _state.update { it.copy(loadingSite = site) }

@@ -46,12 +46,12 @@ data class NaruColors(
     /** 토글 꺼짐 (피그마 v3 switch/off: #131417 30%) */
     val toggleOff: Color = Color(0x4D131417),
     /** 주의 카드 (이동 권장, 조회 실패) */
-    val warningCard: Color = Color(0xFFFFF3F1),
+    val warningCard: Color = Color(0xFFFEEEED),
     val warningBadge: Color = Color(0xFFF8E5E3),
-    val warningIcon: Color = Color(0xFFFC7C63),
-    val warningIconCircle: Color = Color(0xFFFFDDD7),
+    val warningIcon: Color = Color(0xFFF62E24),
+    val warningIconCircle: Color = Color(0xFFFDD3D1),
     /** 주의 카드 테두리, 주의 이름, 강한 바람 막대, 경고 팝업 아이콘 (피그마 v2 갱신) */
-    val danger: Color = Color(0xFFF2453D),
+    val danger: Color = Color(0xFFF62E24),
     /** 아이콘 원 (기본, 피그마 v3 icon_chip) */
     val iconCircle: Color = Color(0xFFEDEEF2),
     /** 세그먼트 버튼 바탕 */

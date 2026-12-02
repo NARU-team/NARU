@@ -1,85 +1,111 @@
 package ai.naru.app.comma
 
+import ai.naru.app.comma.theme.CommaDimens
+import ai.naru.app.comma.theme.CommaType
+import ai.naru.app.ui.components.NaruIconCircle
+import ai.naru.app.ui.components.naruShadow
+import ai.naru.app.ui.theme.NaruIcons
+import ai.naru.app.ui.theme.NaruShapes
+import ai.naru.app.ui.theme.NaruSpacing
+import ai.naru.app.ui.theme.NaruTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
+/**
+ * 공조 온도 요청이 차량 응답을 기다리는 동안 (vehicleControl.outcome == PENDING).
+ * 피그마 "바꾸는 중"은 4개 항목을 하나씩 바꾸며 개수를 세지만, 지금 상태에는 공조 요청 하나의 대기만 있어서
+ * 개수 대신 끝을 모르는 진행 막대로 보여준다 (docs/comma-design-todo.md).
+ */
 @Composable
-internal fun CommaApplyingScreen(ui: RestUiState) {
+internal fun CommaApplyingScreen(ui: RestUiState, onBack: () -> Unit = {}) {
+    val target = ui.selectedClimateCelsius
     CommaDesignTheme {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFFF7F8FA))) {
-            val wide = maxWidth >= 900.dp
-            Column(
-                Modifier.fillMaxSize().padding(if (wide) 32.dp else 20.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                Text("쉼표 설정", style = MaterialTheme.typography.headlineLarge)
-                CommaPanel(Modifier.fillMaxWidth(), tint = CommaDesign.Suggestion) {
-                    Text("바꾸는 중", color = CommaDesign.Blue,
-                        style = MaterialTheme.typography.labelLarge)
-                    Text("차량에 설정을 요청하고 실제 반영값을 확인하고 있어요.",
-                        style = MaterialTheme.typography.titleLarge)
-                    Text("응답이 끝나기 전에는 적용됐다고 표시하지 않습니다.",
-                        color = CommaDesign.Muted)
-                }
-                if (wide) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        ApplyingSummary(ui, Modifier.weight(1f))
-                        ApplyingItems(ui, Modifier.widthIn(min = 320.dp).weight(0.55f))
+        CommaFigmaScreen(
+            title = "쉼표 설정",
+            onBack = onBack,
+            bottomBar = {
+                val alarmWarning = ui.alarmTimingWarning
+                CommaBottomBar(
+                    if (alarmWarning != null) CommaNote(alarmWarning, CommaNoteKind.WARNING) else CommaNote(COMMA_RESTORE_NOTE),
+                ) {}
+            },
+        ) {
+            CommaTwoColumnBody(
+                leftTop = { modifier ->
+                    CommaNaruPanel(
+                        label = "바꾸는 중",
+                        headline = target?.let { "온도를 ${it.celsiusText()}°C로 바꾸고 있어요" } ?: "온도를 바꾸고 있어요",
+                        modifier = modifier,
+                    ) {
+                        Text(
+                            if (ui.active) "알람은 먼저 맞춰 뒀어요. 바꾸지 못하면 바로 알려 드려요."
+                            else "차량이 실제로 바꿨는지 다시 확인한 뒤 알려 드려요.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = NaruTheme.colors.textTertiary,
+                        )
                     }
-                } else {
-                    ApplyingSummary(ui, Modifier.fillMaxWidth())
-                    ApplyingItems(ui, Modifier.fillMaxWidth())
-                }
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("같은 요청은 완료 전 다시 실행할 수 없습니다. 화면을 나가도 저장된 차량 백업은 유지됩니다.",
-                    color = CommaDesign.Muted)
-            }
+                },
+                leftFill = { modifier -> ApplyingProgressCard(ui, modifier) },
+                rightTitle = "바꾸는 설정",
+                rightRows = { rowModifier ->
+                    val colors = NaruTheme.colors
+                    CommaSettingRow(NaruIcons.Thermometer, "온도 ${target?.let { "${it.celsiusText()}°C" } ?: "확인 중"}",
+                        "바꾸는 중", null, onClick = null, modifier = rowModifier, valueColor = colors.accent)
+                    CommaSettingRow(NaruIcons.Screen, "화면 ${(ui.session.settings.brightness * 100).toInt()}%",
+                        "앱 설정 준비", null, onClick = null, modifier = rowModifier, valueColor = colors.textTertiary)
+                    CommaSettingRow(NaruIcons.Sound,
+                        if (ui.session.settings.sound == RestSound.SILENT) "소리 없음" else "소리 ${soundLabel(ui.session.settings.sound)}",
+                        "앱 설정 준비", null, onClick = null, modifier = rowModifier, valueColor = colors.textTertiary)
+                    CommaSettingRow(NaruIcons.Light, "조명 ${(ui.session.settings.lighting * 100).toInt()}%",
+                        "차량 지원 확인", null, onClick = null, modifier = rowModifier, valueColor = colors.textTertiary)
+                },
+            )
         }
     }
 }
 
+/** 왼쪽 카드: 휴식 시간 → 진행 막대 → 깨우는 시각 */
 @Composable
-private fun ApplyingSummary(ui: RestUiState, modifier: Modifier) {
-    Surface(modifier.heightIn(min = 260.dp), shape = RoundedCornerShape(22.dp),
-        color = Color.White, shadowElevation = 3.dp) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("${ui.session.selectedMinutes}분 휴식",
-                style = MaterialTheme.typography.titleLarge)
-            Text("공조 변경 요청 중", style = MaterialTheme.typography.headlineLarge)
-            Text(ui.selectedClimateCelsius?.let { "목표 $it°C" }
-                ?: "목표 온도 확인 중")
-            Text("요청 → SDK 응답 → 실제 값 재조회 순서로 확인합니다.",
-                color = CommaDesign.Muted)
-        }
-    }
-}
-
-@Composable
-private fun ApplyingItems(ui: RestUiState, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ApplyingRow("온도", ui.selectedClimateCelsius?.let { "$it°C" } ?: "확인 중", "변경 요청 중")
-        ApplyingRow("화면", "${(ui.session.settings.brightness * 100).toInt()}%", "앱 설정 준비")
-        ApplyingRow("소리", soundLabel(ui.session.settings.sound), "앱 설정 준비")
-        ApplyingRow("조명", "${(ui.session.settings.lighting * 100).toInt()}%", "차량 지원 확인")
-    }
-}
-
-@Composable
-private fun ApplyingRow(label: String, value: String, status: String) {
-    Surface(shape = RoundedCornerShape(20.dp), color = Color.White, shadowElevation = 2.dp) {
-        Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("$label · $value", style = MaterialTheme.typography.titleMedium)
-                Text(status, color = CommaDesign.Blue)
+private fun ApplyingProgressCard(ui: RestUiState, modifier: Modifier) {
+    val colors = NaruTheme.colors
+    // 휴식 중이면 이미 맞춘 알람(종료 예정) 시각, 시작 전이면 지금 시작할 때의 예정 시각
+    val wakeMillis = if (ui.active) ui.session.expectedEndMillis
+        else ui.nowMillis + ui.session.selectedMinutes * 60_000L
+    Column(
+        modifier.naruShadow(NaruShapes.card).clip(NaruShapes.card).background(colors.card).padding(CommaDimens.cardPadding),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(CommaDimens.itemGap)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NaruSpacing.small)) {
+                NaruIconCircle(NaruIcons.Clock, size = CommaDimens.ICON_CHIP)
+                Text("${ui.session.selectedMinutes}분 휴식", style = MaterialTheme.typography.titleMedium, color = colors.text)
             }
-            CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+            Text("차량 응답을 기다리고 있어요", style = MaterialTheme.typography.titleLarge, color = colors.text)
+            LinearProgressIndicator(
+                Modifier.fillMaxWidth().height(CommaDimens.progressHeight).clip(NaruShapes.pill),
+                color = colors.accent,
+                trackColor = colors.track,
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Text(if (ui.active) "알람을 맞춰 뒀어요" else "이때 깨워 드려요",
+                style = MaterialTheme.typography.bodyLarge, color = colors.textTertiary)
+            Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(wakeMillis)),
+                style = CommaType.clock, color = colors.text, maxLines = 1)
         }
     }
 }

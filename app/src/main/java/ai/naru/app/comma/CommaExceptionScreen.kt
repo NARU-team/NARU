@@ -1,6 +1,11 @@
 package ai.naru.app.comma
 
-import androidx.compose.foundation.background
+import ai.naru.app.comma.theme.CommaDimens
+import ai.naru.app.comma.theme.CommaType
+import ai.naru.app.ui.components.NaruCard
+import ai.naru.app.ui.components.NaruPrimaryButton
+import ai.naru.app.ui.components.NaruSecondaryButton
+import ai.naru.app.ui.theme.NaruTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -68,66 +73,88 @@ internal fun issueActionAllowed(ui:RestUiState,action:VehicleIssueAction):Boolea
         (action == VehicleIssueAction.CONTINUE_APP_ONLY &&
             ui.vehicleIssue in setOf(VehicleIssue.CONTROL_FAILURE, VehicleIssue.CONTROL_UNKNOWN))
 
-@OptIn(ExperimentalLayoutApi::class)
+/** 연동 안내 (피그마 화면 없음): 쉼표 공통 틀(헤더 → 나루 패널 | 확인된 범위 → 하단 바)에 맞춘다. */
 @Composable
 internal fun CommaExceptionScreen(ui:RestUiState,onAction:(VehicleIssueAction)->Unit) {
     val content=vehicleIssueContent(ui)
+    val colors=NaruTheme.colors
+    val notPending=ui.vehicleControl.outcome!=ControlOutcome.PENDING
     CommaDesignTheme {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Color.White)) {
-            val wide=maxWidth>=900.dp
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(if(wide)32.dp else 20.dp),verticalArrangement=Arrangement.spacedBy(20.dp)) {
-                Text(if(ui.isDemo)"DEMO 쉼표 · 가상 연동 안내" else "쉼표 모드 · 연동 안내",style=MaterialTheme.typography.headlineLarge,
-                    modifier=Modifier.semantics {heading();liveRegion=LiveRegionMode.Polite})
-                val notice:@Composable ()->Unit = {
-                    CommaPanel(Modifier.fillMaxWidth(),tint=CommaDesign.Suggestion) {
-                        CommaFallbackIcon(CommaGlyph.SPARK)
-                        Text(content.title,style=MaterialTheme.typography.titleLarge)
-                        Text(content.detail,style=MaterialTheme.typography.bodyLarge)
-                        if(ui.isMock) Text("Mock 차량 · 실제 제어/주행 신호 아님",color=CommaDesign.Blue)
+        CommaFigmaScreen(
+            title=if(ui.isDemo)"[DEMO] 연동 안내" else "연동 안내",
+            onBack={onAction(VehicleIssueAction.RETURN)},
+            bottomBar={
+                CommaBottomBar(CommaNote("이 화면에서는 타이머·종료·복구·저장을 다시 하지 않아요",
+                    CommaNoteKind.INFO)) {
+                    val buttonModifier=Modifier.heightIn(min=CommaDimens.bottomButtonHeight)
+                    NaruSecondaryButton("돌아가기",{onAction(VehicleIssueAction.RETURN)},buttonModifier)
+                    if (ui.vehicleIssue in setOf(VehicleIssue.CONTROL_FAILURE, VehicleIssue.CONTROL_UNKNOWN)) {
+                        NaruSecondaryButton("온도 변경 없이 계속",{onAction(VehicleIssueAction.CONTINUE_APP_ONLY)},
+                            buttonModifier,enabled=notPending)
                     }
+                    NaruPrimaryButton(content.primaryLabel,{onAction(content.primary)},buttonModifier,enabled=notPending)
                 }
-                val facts:@Composable ()->Unit = {
-                    CommaPanel(Modifier.fillMaxWidth()) {
-                        Text("확인된 범위",style=MaterialTheme.typography.titleMedium)
-                        Text(parkingLabel(ui.vehicle.parkingStatus))
-                        if(ui.localParkedConfirmed) Text("사용자가 직접 주차 확인 · 앱 휴식 한정")
-                        Text("차량 제어: "+when(ui.vehicleControl.outcome) {
+            },
+        ) {
+            val notice:@Composable (Modifier)->Unit = { modifier ->
+                CommaNaruPanel(label=if(ui.isDemo)"DEMO 쉼표 모드" else "쉼표 모드",headline=content.title,
+                    modifier=modifier.semantics{liveRegion=LiveRegionMode.Polite}) {
+                    Text(content.detail,style=MaterialTheme.typography.bodyLarge,color=colors.textSecondary)
+                    if(ui.isMock) Text("Mock 차량 · 실제 제어/주행 신호 아님",
+                        style=MaterialTheme.typography.labelMedium,color=colors.accent)
+                }
+            }
+            val facts:@Composable (Modifier)->Unit = { modifier ->
+                NaruCard(modifier) {
+                    Column(verticalArrangement=Arrangement.spacedBy(CommaDimens.itemGap)) {
+                        Text("확인된 범위",style=MaterialTheme.typography.titleMedium,color=colors.text,
+                            modifier=Modifier.semantics{heading()})
+                        FactRow("주차",parkingLabel(ui.vehicle.parkingStatus)+
+                            if(ui.localParkedConfirmed)" · 사용자 직접 확인 (앱 휴식 한정)" else "")
+                        FactRow("차량 제어",when(ui.vehicleControl.outcome) {
                             ControlOutcome.SUCCESS -> "실제 차량 응답 확인"
                             ControlOutcome.FAILURE -> "실패 응답"
                             ControlOutcome.UNSUPPORTED -> "미지원"
                             ControlOutcome.UNKNOWN -> "확인 불가"
                             ControlOutcome.PENDING -> "응답 대기"
                             ControlOutcome.NOT_REQUESTED -> "요청 없음"
-                        })
-                        Text(ui.vehicleControl.message,style=MaterialTheme.typography.bodyMedium)
-                        Text(if(ui.isMock || ui.capabilities.drivingSignal!=ControlSupport.SUPPORTED)
-                            "주행 시 자동 종료 · 현재 연결 미지원 / 실차 검증 필요"
-                            else "실제 주행 신호 수신 시 종료 경로 연결 · 실차 검증 필요")
-                        Text("앱 밝기/배경/음향은 실제 차량 공조·차량 조명과 다릅니다.",
-                            color=CommaDesign.Muted,style=MaterialTheme.typography.bodyMedium)
+                        },
+                            // 요청 전에는 메시지가 "차량 제어 요청 없음"이라 값과 겹친다
+                            ui.vehicleControl.message.takeIf{ui.vehicleControl.outcome!=ControlOutcome.NOT_REQUESTED})
+                        FactRow("주행 시 종료",if(ui.isMock || ui.capabilities.drivingSignal!=ControlSupport.SUPPORTED)
+                            "현재 연결 미지원" else "실제 주행 신호 수신 시 종료 경로 연결","실차 검증 필요")
+                        Text("앱 밝기·배경·음향은 실제 차량 공조·차량 조명과 달라요.",
+                            style=MaterialTheme.typography.labelMedium,color=colors.textTertiary)
                     }
                 }
-                if(wide) Row(horizontalArrangement=Arrangement.spacedBy(18.dp)) {
-                    Column(Modifier.weight(1f)) {notice()}
-                    Column(Modifier.weight(1f)) {facts()}
-                } else {notice();facts()}
-                FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp,Alignment.End),
-                    verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                    CommaButton("돌아가기",{onAction(VehicleIssueAction.RETURN)})
-                    if (ui.vehicleIssue in setOf(VehicleIssue.CONTROL_FAILURE, VehicleIssue.CONTROL_UNKNOWN)) {
-                        CommaButton(
-                            "온도 변경 없이 계속",
-                            { onAction(VehicleIssueAction.CONTINUE_APP_ONLY) },
-                            enabled = ui.vehicleControl.outcome != ControlOutcome.PENDING,
-                        )
-                    }
-                    CommaButton(content.primaryLabel,{onAction(content.primary)},filled=true,
-                        enabled=ui.vehicleControl.outcome!=ControlOutcome.PENDING)
-                }
-                Text("이 안내 화면은 타이머를 재시작하거나 종료·복구·저장을 반복하지 않습니다.",
-                    style=MaterialTheme.typography.bodyMedium,color=CommaDesign.Muted)
             }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                if(maxHeight>maxWidth) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                        verticalArrangement=Arrangement.spacedBy(CommaDimens.columnGap)) {
+                        notice(Modifier.fillMaxWidth());facts(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                        horizontalArrangement=Arrangement.spacedBy(CommaDimens.columnGap)) {
+                        notice(Modifier.weight(CommaDimens.SETTINGS_LEFT_WEIGHT))
+                        facts(Modifier.weight(CommaDimens.SETTINGS_RIGHT_WEIGHT))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 확인된 범위 한 줄: 작은 회색 이름 → 굵은 값 (→ 작은 안내) */
+@Composable
+private fun FactRow(label:String,value:String,detail:String?=null) {
+    val colors=NaruTheme.colors
+    Column(verticalArrangement=Arrangement.spacedBy(CommaDimens.textGap)) {
+        Text(label,style=MaterialTheme.typography.labelMedium,color=colors.textTertiary)
+        Text(value,style=CommaType.value,color=colors.text)
+        detail?.takeIf{it.isNotBlank()}?.let {
+            Text(it,style=MaterialTheme.typography.labelMedium,color=colors.textTertiary)
         }
     }
 }

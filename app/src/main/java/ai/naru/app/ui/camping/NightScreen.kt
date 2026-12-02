@@ -54,6 +54,22 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ai.naru.app.R
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.width
+import ai.naru.app.ui.theme.Pretendard
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
+import ai.naru.app.ui.components.NaruStepHeader
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.LocalDateTime
@@ -82,30 +98,33 @@ data class NightScreenActions(
 
 private val hhmm: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
-/** 피그마 v2 "차박 밤 화면", "테마 끈 뒤", "차박 종료 확인" (이슈 #39) */
+/**
+ * 피그마 v3 "차박 중", "테마 끈 뒤", "끝내기 확인", "배터리 알림" (이슈 #39 → #97). 값은 피그마 px ÷ 2.
+ * 왼쪽 밤 그림 카드(1044px) + 오른쪽 상태 카드 3장(520px) → 하단 [테마 끄기] [차박 끝내기].
+ */
 @Composable
 fun NightScreen(state: CampingUiState, voiceInputAvailable: Boolean, actions: NightScreenActions, modifier: Modifier = Modifier) {
     val colors = NaruTheme.colors
     var confirming by remember { mutableStateOf(false) }
     val settings = state.bedtime?.settings
     FigmaFrame(modifier = modifier.fillMaxSize().background(colors.background)) {
-        Column(modifier = Modifier.fillMaxSize().padding(NaruSpacing.panel), verticalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
-            Text(text = "차박 중", style = MaterialTheme.typography.titleLarge, color = colors.text, modifier = Modifier.padding(vertical = 10.dp))
-            Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
+        Column(modifier = Modifier.fillMaxSize().padding(NaruSpacing.panel), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // 피그마: ‹ 차박 중. 뒤로는 차박을 끝낼지 묻는다 (밤에는 돌아갈 앞 단계가 없음)
+            NaruStepHeader(title = "차박 중", onBack = { if (!state.restoring) confirming = true })
+            Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 NightCard(
                     wakeAt = state.wakeDateTime,
                     sunrise = state.bedtime?.sunrise?.format(hhmm),
                     theme = settings?.theme ?: PlaceType.BEACH,
                     themeOn = state.themeOn,
-                    modifier = Modifier.weight(1.9f).fillMaxHeight(),
+                    modifier = Modifier.weight(1044f).fillMaxHeight(),
                 )
-                Column(modifier = Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
+                Column(modifier = Modifier.weight(520f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SideCard(
                         icon = NaruIcons.Thermometer,
-                        // 짧은 줄로 나눈다: 유지 온도 / 24°C ◀ ▶ / 지금 실내 19.1°C
-                        label = "유지 온도",
-                        value = settings?.let { "${it.targetTempC.formatTemp()}°C" } ?: "-",
-                        sub = state.cabinTempC?.let { "지금 실내 ${it.formatTemp()}°C" },
+                        // 피그마: 실내 / 21°C로 맞춰 뒀어요. 한 칸 내리기·올리기 버튼은 기존 기능이라 오른쪽에 남긴다
+                        label = "실내",
+                        value = settings?.let { "${it.targetTempC.formatTemp()}°C로 맞춰 뒀어요" } ?: "-",
                         note = state.temperatureApply?.problem("온도"),
                         modifier = Modifier.weight(1f),
                         trailing = if (settings != null && state.temperatureApply != ControlResult.NotSupported) {
@@ -122,9 +141,9 @@ fun NightScreen(state: CampingUiState, voiceInputAvailable: Boolean, actions: Ni
                         icon = NaruIcons.Battery,
                         label = "배터리",
                         value = if (state.batteryWarned) {
-                            "하한 ${NightThresholds.BATTERY_LIMIT_PERCENT}% 도달"
+                            "${NightThresholds.BATTERY_LIMIT_PERCENT}%까지 내려왔어요"
                         } else {
-                            "${state.batteryPercent?.let { "$it%" } ?: "알 수 없음"} (하한 ${NightThresholds.BATTERY_LIMIT_PERCENT}%)"
+                            "${state.batteryPercent?.let { "$it%" } ?: "알 수 없음"} (${NightThresholds.BATTERY_LIMIT_PERCENT}%에서 알려요)"
                         },
                         note = null,
                         modifier = Modifier.weight(1f),
@@ -133,10 +152,7 @@ fun NightScreen(state: CampingUiState, voiceInputAvailable: Boolean, actions: Ni
                 }
             }
             AssistantStrip(state.assistant, actions.assistant)
-            NaruBottomBar(
-                note = if (state.restoring) "차량 설정을 원래대로 되돌리는 중이에요…" else "화면 밝기는 차량의 주간 또는 야간 모드를 따라요",
-                noteIcon = NaruIcons.Moon,
-            ) {
+            NaruBottomBar(note = if (state.restoring) "차량 설정을 원래대로 되돌리는 중이에요…" else null) {
                 if (state.assistant.available && voiceInputAvailable) {
                     NaruSecondaryButton(
                         text = if (state.assistant.listening) "그만 듣기" else "나루에게 말하기",
@@ -147,7 +163,7 @@ fun NightScreen(state: CampingUiState, voiceInputAvailable: Boolean, actions: Ni
                 Text(text = "음성 안내", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary, modifier = Modifier.align(Alignment.CenterVertically))
                 NaruSwitch(checked = state.voiceOn, onCheckedChange = { actions.onToggleVoice() }, modifier = Modifier.align(Alignment.CenterVertically))
                 if (state.themeOn) NaruSecondaryButton(text = "테마 끄기", onClick = actions.onTurnThemeOff, enabled = !state.restoring)
-                NaruPrimaryButton(text = "차박 종료", onClick = { confirming = true }, enabled = !state.restoring)
+                NaruPrimaryButton(text = "차박 끝내기", onClick = { confirming = true }, enabled = !state.restoring)
             }
         }
         // 팝업은 피그마 프레임 안에서 열어야 1dp = 1 피그마 단위 밀도가 팝업으로 이어진다
@@ -159,8 +175,8 @@ fun NightScreen(state: CampingUiState, voiceInputAvailable: Boolean, actions: Ni
             ).joinToString(", ")
             NaruConfirmDialog(
                 title = "배터리가 ${NightThresholds.BATTERY_LIMIT_PERCENT}%까지 내려왔어요",
-                message = "공조를 계속 켜 두면 아침에 쓸 수 있는 배터리가 더 줄어요." + if (temps.isNotEmpty()) " 지금 ${temps}예요." else "",
-                confirmText = "차박 종료",
+                message = "온도를 계속 맞춰 두면 아침에 쓸 수 있는 배터리가 더 줄어요." + if (temps.isNotEmpty()) " 지금 ${temps}예요." else "",
+                confirmText = "차박 끝내기",
                 dismissText = "확인",
                 onConfirm = actions.onEndForBattery,
                 onDismiss = actions.onDismissBatteryWarning,
@@ -186,8 +202,8 @@ fun NightScreen(state: CampingUiState, voiceInputAvailable: Boolean, actions: Ni
         if (confirming) {
             NaruConfirmDialog(
                 title = "차박을 끝낼까요?",
-                message = "공조, 조명, 소리를 원래대로 되돌리고 ${settings?.wakeAt?.format(hhmm) ?: ""} 알람을 꺼요.",
-                confirmText = "차박 종료",
+                message = "온도, 조명, 소리를 원래대로 되돌리고 ${settings?.wakeAt?.format(hhmm) ?: ""} 알람을 꺼요.",
+                confirmText = "차박 끝내기",
                 dismissText = "계속 자기",
                 onConfirm = {
                     confirming = false
@@ -199,10 +215,12 @@ fun NightScreen(state: CampingUiState, voiceInputAvailable: Boolean, actions: Ni
     }
 }
 
-/** 큰 밤 카드: 기상 알람 시각, 남은 시간, 밤하늘·달·별, 테마 그림 */
+/**
+ * 큰 밤 카드 (피그마 night_art 1044 × 852px): 밤하늘 그라데이션 · 별 · 달과 달무리 · 수평선 구름 · 바다와 물결 · 모래.
+ * 숲은 바다 대신 언덕과 나무, 호수는 모래 없이 물. 테마를 끄면 같은 그림을 어둡게 덮고 달을 회색으로 (피그마 "테마 끈 뒤").
+ */
 @Composable
 private fun NightCard(wakeAt: LocalDateTime?, sunrise: String?, theme: PlaceType, themeOn: Boolean, modifier: Modifier) {
-    val colors = NaruTheme.colors
     // 남은 시간은 30초마다 다시 계산한다
     val now by produceState(LocalDateTime.now()) {
         while (true) {
@@ -210,47 +228,22 @@ private fun NightCard(wakeAt: LocalDateTime?, sunrise: String?, theme: PlaceType
             value = LocalDateTime.now()
         }
     }
-    // 테마를 끄면 나루 화면을 어둡게 (밤하늘·달·물결 없이 시각만)
-    val background = if (themeOn) Modifier.background(colors.nightBrush) else Modifier.background(Color(0xFF151618))
-    Box(modifier = modifier.naruShadow(NaruShapes.card).clip(NaruShapes.card).then(background)) {
-        if (themeOn) Canvas(modifier = Modifier.fillMaxSize()) {
-            for ((fx, fy) in listOf(0.55f to 0.15f, 0.62f to 0.4f, 0.48f to 0.5f, 0.75f to 0.38f, 0.38f to 0.62f)) {
-                drawCircle(Color.White.copy(alpha = 0.8f), radius = 2f, center = Offset(size.width * fx, size.height * fy))
-            }
-            val ink = Color.White.copy(alpha = 0.8f)
-            if (theme == PlaceType.FOREST) {
-                for ((cx, h) in listOf(0.2f to 0.28f, 0.34f to 0.4f, 0.8f to 0.32f)) {
-                    val w = size.width * 0.12f
-                    val path = Path().apply {
-                        moveTo(size.width * cx, size.height * (1f - h))
-                        lineTo(size.width * cx - w / 2, size.height)
-                        lineTo(size.width * cx + w / 2, size.height)
-                        close()
-                    }
-                    drawPath(path, Color.White.copy(alpha = 0.18f))
-                }
-            } else {
-                for ((row, from, to) in listOf(Triple(0.76f, 0.08f, 0.32f), Triple(0.72f, 0.38f, 0.66f), Triple(0.84f, 0.38f, 0.66f), Triple(0.8f, 0.7f, 0.94f))) {
-                    val y = size.height * row
-                    val start = size.width * from
-                    val step = (size.width * (to - from)) / 4
-                    val path = Path().apply {
-                        moveTo(start, y)
-                        for (i in 0 until 4) quadraticTo(start + step * i + step / 2, y + if (i % 2 == 0) -8f else 8f, start + step * (i + 1), y)
-                    }
-                    drawPath(path, ink, style = Stroke(width = 3f))
-                }
-            }
-        }
-        if (themeOn) {
-            Box(
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 70.dp).size(64.dp)
-                    .clip(NaruShapes.pill).background(colors.moon),
+    Box(modifier = modifier.naruShadow(NaruShapes.card).clip(NaruShapes.card)) {
+        if (theme == PlaceType.BEACH) {
+            // 해변은 피그마 night_art 그림을 그대로 쓴다 (켜짐 / 테마 끈 뒤 두 장, 유저가 내보냄)
+            Image(
+                painter = painterResource(if (themeOn) R.drawable.night_art_beach else R.drawable.night_art_beach_off),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
             )
+        } else {
+            // 숲·호수는 피그마 그림이 없어 같은 색으로 그린다
+            NightArt(theme, themeOn, Modifier.fillMaxSize())
         }
-        Column(modifier = Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(text = "기상 알람", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.8f))
-            Text(text = wakeAt?.format(hhmm) ?: "--:--", style = MaterialTheme.typography.displayMedium, color = Color.White)
+        Column(modifier = Modifier.padding(36.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(text = "기상 알람", style = NightLabelStyle, color = Color.White.copy(alpha = if (themeOn) 0.8f else 0.6f))
+            Text(text = wakeAt?.format(hhmm) ?: "--:--", style = NightTimeStyle, color = Color.White.copy(alpha = if (themeOn) 1f else 0.7f))
             wakeAt?.let {
                 val left = Duration.between(now, it).coerceAtLeast(Duration.ZERO)
                 val hours = left.toHours()
@@ -258,10 +251,74 @@ private fun NightCard(wakeAt: LocalDateTime?, sunrise: String?, theme: PlaceType
                 val leftText = if (hours > 0) "${hours}시간 ${minutes}분" else "${minutes}분"
                 Text(
                     text = "$leftText 뒤에 깨워 드려요${sunrise?.let { s -> " (일출 $s)" } ?: ""}",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White.copy(alpha = 0.9f),
+                    style = NightSubStyle,
+                    color = Color.White.copy(alpha = if (themeOn) 0.85f else 0.6f),
                 )
             }
+        }
+    }
+}
+
+/** 숲·호수 밤 그림. 색은 피그마 해변 그림에서 뽑았다 */
+@Composable
+private fun NightArt(theme: PlaceType, themeOn: Boolean, modifier: Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val horizon = h * HORIZON
+        // 하늘: 남색 → 보라 → 수평선 분홍
+        drawRect(Brush.verticalGradient(0f to SKY_TOP, 0.6f to SKY_MID, 0.88f to SKY_LOW, 1f to SKY_HORIZON, startY = 0f, endY = horizon), size = Size(w, horizon))
+        for ((fx, fy) in STARS) drawCircle(Color.White.copy(alpha = 0.7f), radius = 2.5f, center = Offset(w * fx, h * fy))
+        // 달무리 + 달
+        val moonCenter = Offset(w * 0.766f, h * 0.2f)
+        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent), center = moonCenter, radius = w * 0.2f), radius = w * 0.2f, center = moonCenter)
+        drawCircle(MOON, radius = w * 0.063f, center = moonCenter)
+        // 수평선 근처 분홍 구름
+        drawOval(CLOUD, topLeft = Offset(w * 0.06f, horizon - h * 0.07f), size = Size(w * 0.2f, h * 0.035f))
+        drawOval(CLOUD.copy(alpha = 0.35f), topLeft = Offset(w * 0.25f, horizon - h * 0.11f), size = Size(w * 0.14f, h * 0.025f))
+        when (theme) {
+            PlaceType.FOREST -> {
+                // 언덕 두 겹 + 나무 그림자
+                drawRect(HILL_FAR, topLeft = Offset(0f, horizon), size = Size(w, h - horizon))
+                drawOval(HILL_NEAR, topLeft = Offset(-w * 0.2f, horizon + h * 0.1f), size = Size(w * 0.9f, h * 0.5f))
+                drawOval(HILL_NEAR, topLeft = Offset(w * 0.4f, horizon + h * 0.16f), size = Size(w * 0.9f, h * 0.5f))
+                for ((cx, top) in TREES) {
+                    val tw = w * 0.07f
+                    val base = horizon + h * 0.2f
+                    drawPath(
+                        Path().apply {
+                            moveTo(w * cx, h * top)
+                            lineTo(w * cx - tw / 2, base)
+                            lineTo(w * cx + tw / 2, base)
+                            close()
+                        },
+                        TREE,
+                    )
+                }
+            }
+            else -> {
+                drawRect(Brush.verticalGradient(listOf(SEA_TOP, SEA_BOTTOM), startY = horizon, endY = h), topLeft = Offset(0f, horizon), size = Size(w, h - horizon))
+                for (row in if (theme == PlaceType.BEACH) listOf(0.66f, 0.79f) else listOf(0.7f)) {
+                    val y = h * row
+                    val waves = 6
+                    val step = w / waves
+                    val path = Path().apply {
+                        moveTo(0f, y)
+                        for (k in 0 until waves) {
+                            relativeQuadraticTo(step / 4, -h * 0.025f, step / 2, 0f)
+                            relativeQuadraticTo(step / 4, h * 0.025f, step / 2, 0f)
+                        }
+                    }
+                    drawPath(path, WAVE, style = Stroke(width = 2.dp.toPx()))
+                }
+                // 해변: 아래쪽 둥근 모래톱
+                if (theme == PlaceType.BEACH) drawOval(SAND, topLeft = Offset(-w * 0.25f, h * 0.87f), size = Size(w * 1.5f, h * 0.3f))
+            }
+        }
+        // 테마를 끄면 어둡게 덮고 달은 회색
+        if (!themeOn) {
+            drawRect(THEME_OFF_SHADE)
+            drawCircle(MOON_OFF, radius = w * 0.063f, center = moonCenter)
         }
     }
 }
@@ -275,44 +332,35 @@ private fun SideCard(
     modifier: Modifier,
     warning: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
-    /** 값 아래 보조 한 줄 (회색) */
-    sub: String? = null,
 ) {
     val colors = NaruTheme.colors
     val tone = if (warning) CardTone.WARNING else CardTone.DEFAULT
-    NaruCard(modifier = modifier.fillMaxWidth(), tone = tone) {
-        Row(modifier = Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NaruIconCircle(icon, tone = tone)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                // 실패 안내는 이름 줄 옆에 붙여 줄 수를 늘리지 않는다 (카드 높이가 고정이라 줄이 늘면 잘림)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(text = label, style = MaterialTheme.typography.labelMedium, color = colors.textTertiary, maxLines = 1)
-                    note?.let { Text(text = "· $it", style = MaterialTheme.typography.labelMedium, color = colors.warningIcon, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    // 테마 카드와 같은 배치: 위 줄(아이콘 + 이름/값) → 아래 버튼 줄. 버튼을 값 옆에 두면 "21°C로 맞춰 뒀어요"가 잘렸다
+    NaruCard(modifier = modifier.fillMaxWidth(), tone = tone, contentPadding = PaddingValues(horizontal = 14.dp)) {
+        Column(modifier = Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NaruIconCircle(icon, tone = tone, size = 36)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    // 실패 안내는 이름 줄 옆에 붙여 줄 수를 늘리지 않는다 (카드 높이가 고정이라 줄이 늘면 잘림)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(text = label, style = SideLabelStyle, color = colors.textTertiary, maxLines = 1)
+                        note?.let { Text(text = "· $it", style = SideLabelStyle, color = colors.warningIcon, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
+                    Text(text = value, style = SideValueStyle, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                // ◀ ▶ 버튼은 값 줄에만 붙인다. 아래 보조 줄(지금 실내 19.1°C)이 카드 폭을 다 쓰게 해서 잘리지 않게 한다
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    trailing?.invoke()
-                }
-                sub?.let { Text(text = it, style = MaterialTheme.typography.labelMedium, color = colors.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
+            trailing?.let { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { it() } }
         }
     }
 }
 
-/** 설정 온도 한 칸 버튼 (연회색 원) */
+/** 설정 온도 한 칸 버튼 */
 @Composable
 private fun TempStepButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = NaruTheme.colors
+    // [소리] [조명]과 같은 크기의 버튼 (60 × 40)
     Box(
-        modifier = Modifier.size(34.dp).clip(NaruShapes.pill).background(colors.secondaryButton)
+        modifier = Modifier.height(40.dp).width(60.dp).clip(RoundedCornerShape(12.dp)).background(TOGGLE_OFF)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -332,7 +380,7 @@ private fun ThemeSideCard(state: CampingUiState, actions: NightScreenActions, mo
     }
     val settings = state.bedtime?.settings
     val value = when {
-        !state.themeOn -> "꺼짐"
+        !state.themeOn -> "꺼 뒀어요"
         state.themeEndsAt != null -> "${ThemeTimer.minutesLeft(now, state.themeEndsAt)}분 뒤 꺼져요"
         else -> "켜져 있어요"
     }
@@ -342,26 +390,27 @@ private fun ThemeSideCard(state: CampingUiState, actions: NightScreenActions, mo
         state.lightOn -> state.lightApply?.problem("조명")
         else -> null
     }
-    NaruCard(modifier = modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NaruIconCircle(NaruIcons.Tide)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+    // 피그마: 위 줄(아이콘 + 해변 테마 / 42분 뒤 꺼져요) → 아래 [소리] [조명] (아이콘과 같은 왼쪽 선)
+    NaruCard(modifier = modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp)) {
+        Column(modifier = Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NaruIconCircle(NaruIcons.Tide, size = 36)
+                Column {
                     // 실패 안내를 따로 한 줄 더 쓰면 아래 소리·조명 버튼이 카드 밖으로 밀려 잘린다
                     // → 테마 이름 줄 옆에 붙여 줄 수를 늘리지 않는다 (길면 말줄임)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(text = "${settings?.theme?.themeLabel() ?: ""} 테마", style = MaterialTheme.typography.labelMedium, color = colors.textTertiary, maxLines = 1)
-                        note?.let { Text(text = "· $it", style = MaterialTheme.typography.labelMedium, color = colors.warningIcon, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        Text(text = "${settings?.theme?.themeLabel() ?: ""} 테마", style = SideLabelStyle, color = colors.textTertiary, maxLines = 1)
+                        note?.let { Text(text = "· $it", style = SideLabelStyle, color = colors.warningIcon, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
-                    Text(text = value, style = MaterialTheme.typography.titleMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(text = value, style = SideValueStyle, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (state.themeOn) {
-                        ToggleChip("소리", state.soundOn, actions.onToggleSound)
-                        if (state.bedtime?.lightSupported != false) ToggleChip("조명", state.lightOn, actions.onToggleLight)
-                    } else {
-                        ToggleChip("다시 켜기", on = false, onClick = actions.onTurnThemeOn, enabled = !state.restoring)
-                    }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (state.themeOn) {
+                    ToggleChip("소리", state.soundOn, actions.onToggleSound)
+                    if (state.bedtime?.lightSupported != false) ToggleChip("조명", state.lightOn, actions.onToggleLight)
+                } else {
+                    ToggleChip("다시 켜기", on = false, onClick = actions.onTurnThemeOn, enabled = !state.restoring)
                 }
             }
         }
@@ -372,16 +421,17 @@ private fun ThemeSideCard(state: CampingUiState, actions: NightScreenActions, mo
 @Composable
 private fun ToggleChip(text: String, on: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
     val colors = NaruTheme.colors
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = if (on) colors.text else colors.textSecondary,
-        modifier = Modifier.clip(NaruShapes.button)
-            .background(if (on) colors.card else colors.secondaryButton)
-            .border(1.dp, if (on) colors.segment else Color.Transparent, NaruShapes.button)
+    // 피그마 ivi_toggle_button (120 × 80px → 60 × 40): 켜짐 흰 바탕 + 테두리, 꺼짐 연회색 바탕
+    Box(
+        modifier = Modifier.height(40.dp).defaultMinSize(minWidth = 60.dp).clip(RoundedCornerShape(12.dp))
+            .background(if (on) colors.card else TOGGLE_OFF)
+            .border(1.dp, if (on) colors.segment else Color.Transparent, RoundedCornerShape(12.dp))
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-    )
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = text, style = ToggleStyle, color = if (on) colors.text else colors.textSecondary)
+    }
 }
 
 /** 나루에게 말하기 결과: 대화 중일 때만 하단 위에 나타나는 줄 (답변 + 승인 카드) */
@@ -420,3 +470,43 @@ private fun ControlResult.problem(subject: String): String? = when (this) {
     ControlResult.NotSupported -> "$subject 미지원 차량"
     is ControlResult.Failed -> "$subject 변경 실패"
 }
+
+/** 수평선 높이 (피그마 바다 시작 479 / 852px) */
+private const val HORIZON = 0.562f
+private val SKY_TOP = Color(0xFF1F2559)
+private val SKY_MID = Color(0xFF3D3B7E)
+private val SKY_LOW = Color(0xFF5A4D90)
+private val SKY_HORIZON = Color(0xFF826394)
+private val MOON = Color(0xFFFFF1D0)
+private val MOON_OFF = Color(0xFF85807A)
+private val CLOUD = Color(0x99D69AB4)
+private val SEA_TOP = Color(0xFF5467AD)
+private val SEA_BOTTOM = Color(0xFF2C346B)
+private val WAVE = Color(0x99A9B2DA)
+private val SAND = Color(0xFFA88A80)
+private val HILL_FAR = Color(0xFF2E3A6E)
+private val HILL_NEAR = Color(0xFF243058)
+private val TREE = Color(0xFF1B2448)
+/** 테마 끈 뒤: 그림을 덮는 남색 그늘 (피그마 PNG 밝기 비교로 약 45%) */
+private val THEME_OFF_SHADE = Color(0x7A0B0E2A)
+private val TOGGLE_OFF = Color(0xFFF3F3F3)
+private val STARS = listOf(0.05f to 0.06f, 0.22f to 0.05f, 0.39f to 0.04f, 0.47f to 0.16f, 0.58f to 0.12f, 0.9f to 0.3f, 0.71f to 0.27f, 0.3f to 0.2f)
+private val TREES = listOf(0.12f to 0.48f, 0.2f to 0.44f, 0.72f to 0.5f, 0.82f to 0.46f, 0.9f to 0.52f)
+
+/** "기상 알람" 30/36px */
+private val NightLabelStyle = TextStyle(fontFamily = Pretendard, fontSize = 15.sp, lineHeight = 18.sp)
+
+/** 06:50 피그마 134px 줄 높이 */
+private val NightTimeStyle = TextStyle(fontFamily = Pretendard, fontSize = 60.sp, lineHeight = 67.sp, fontWeight = FontWeight.Bold)
+
+/** "7시간 12분 뒤에 깨워 드려요" 32/38px */
+private val NightSubStyle = TextStyle(fontFamily = Pretendard, fontSize = 16.sp, lineHeight = 19.sp)
+
+/** 상태 카드 이름 24/28px */
+private val SideLabelStyle = TextStyle(fontFamily = Pretendard, fontSize = 12.sp, lineHeight = 14.sp)
+
+/** 상태 카드 값 36/44px SemiBold */
+private val SideValueStyle = TextStyle(fontFamily = Pretendard, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+
+/** 소리·조명 버튼 28/34px Medium */
+private val ToggleStyle = TextStyle(fontFamily = Pretendard, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)

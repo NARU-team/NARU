@@ -27,7 +27,8 @@ class CommaGleoActivity : ComponentActivity() {
     }
 
     private fun handle(intent: Intent?) {
-        val action = intent?.action
+        // Gleo는 "ai.naru.app.NARU_COMMA_..."처럼 패키지명을 붙여 보낸다. schema의 function 이름으로 맞춘다
+        val action = intent?.action?.removePrefix("$packageName.")
         if (action !in SUPPORTED_ACTIONS) {
             finishWithFailure(action ?: "UNKNOWN", "The requested function is not supported.")
             return

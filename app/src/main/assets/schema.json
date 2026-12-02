@@ -1,6 +1,6 @@
 {
   "packageName": "ai.naru.app",
-  "appDescription": "An in-vehicle app that prepares, runs, and reports a parked rest session without bypassing user approval.",
+  "appDescription": "An in-vehicle rest app for short parked naps (comma mode) and overnight car camping (camping mode). It proposes settings and always waits for the user's approval in the app before changing anything.",
   "version": "0.1.0",
   "actionCalls": [
     {
@@ -8,7 +8,7 @@
       "function": {
         "component": "activity",
         "name": "NARU_COMMA_PROPOSE_SETTINGS",
-        "description": "Proposes one or more settings for a parked rest session and opens the app for user confirmation.",
+        "description": "Proposes settings for the current rest: a short parked rest (comma mode) or an overnight car-camping night (camping mode). Opens the app so the user can approve.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -34,8 +34,35 @@
             },
             "restSound": {
               "type": "string",
-              "enum": ["SILENT", "RAIN", "OCEAN", "FOREST", "LAKE"],
+              "enum": [
+                "SILENT",
+                "RAIN",
+                "OCEAN",
+                "FOREST",
+                "LAKE"
+              ],
               "description": "The requested sound played during the rest session."
+            },
+            "wakeTime": {
+              "type": "string",
+              "description": "Camping mode only. The requested morning wake-up time in 24-hour HH:mm format."
+            },
+            "wakeAtSunrise": {
+              "type": "boolean",
+              "description": "Camping mode only. True to set the wake-up alarm to match today's sunrise."
+            },
+            "campingTheme": {
+              "type": "string",
+              "enum": [
+                "BEACH",
+                "FOREST",
+                "LAKE"
+              ],
+              "description": "Camping mode only. The night theme of lights and nature sounds."
+            },
+            "soundOn": {
+              "type": "boolean",
+              "description": "Camping mode only. True to play the night nature sound, false to turn it off."
             }
           },
           "required": []
@@ -56,7 +83,9 @@
               "description": "The extension duration in minutes, limited by the app to five or ten minutes."
             }
           },
-          "required": ["minutes"]
+          "required": [
+            "minutes"
+          ]
         }
       }
     },
@@ -65,7 +94,7 @@
       "function": {
         "component": "activity",
         "name": "NARU_COMMA_GET_STATUS",
-        "description": "Returns the current stage and remaining time of the parked rest session.",
+        "description": "Gets the current status of the active comma rest or camping night, such as remaining time, target temperature, wake-up time, and battery.",
         "parameters": {
           "type": "object",
           "properties": {},

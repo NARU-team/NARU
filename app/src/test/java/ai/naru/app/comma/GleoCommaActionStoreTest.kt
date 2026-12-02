@@ -38,7 +38,7 @@ class GleoCommaActionStoreTest {
     }
 
     @Test
-    fun `차박 진행 중인 요청은 쉼표 화면을 열지 않는다`() {
+    fun `차박 진행 중인 설정 제안은 쉼표 화면 대신 차박으로 보낸다`() {
         val action = GleoCommaAction(
             GleoCommaContract.ACTION_PROPOSE_SETTINGS,
             "camping-" + System.nanoTime(),
@@ -47,7 +47,7 @@ class GleoCommaActionStoreTest {
         )
 
         assertEquals(
-            GleoNavigationDecision.DISCARD,
+            GleoNavigationDecision.TO_CAMPING,
             gleoNavigationDecision(action, campingIdle = false, nowWallMillis = 100L),
         )
     }

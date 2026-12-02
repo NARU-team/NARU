@@ -24,6 +24,7 @@ import ai.naru.app.camping.morning.MorningRules
 import ai.naru.app.camping.morning.RestoreReport
 import ai.naru.app.camping.morning.SettingsRestorer
 import ai.naru.app.camping.intent.DisabledIntent
+import ai.naru.app.camping.intent.GleoCampingProposals
 import ai.naru.app.camping.intent.IntentContext
 import ai.naru.app.camping.intent.IntentRepository
 import ai.naru.app.camping.intent.IntentRules
@@ -311,7 +312,7 @@ class CampingViewModel(
     private var assistantJob: Job? = null
     private var listenTimeoutJob: Job? = null
 
-    private val _state = MutableStateFlow(CampingUiState(assistant = AssistantState(available = intents.available)))
+    private val _state = MutableStateFlow(CampingUiState(assistant = AssistantState(available = true)))
     val state: StateFlow<CampingUiState> = _state.asStateFlow()
 
     init {
@@ -1112,6 +1113,25 @@ class CampingViewModel(
         }
     }
 
+    /**
+     * Gleo(차량 음성비서)가 보낸 설정 제안 (이슈 #79). 말 해석은 Gleo가 했고, 앱은 값을 규칙으로 다시 검사해
+     * 나루 제안 패널에 "바꿀까요?"로 보여 준다. [바꾸기]를 눌러야 실행한다.
+     * 쉼표 항목(restSound)이 와도 차박 테마·소리로 바꿔 받는다.
+     * @return 제안을 띄웠으면 true
+     */
+    fun proposeFromGleo(parameters: Map<String, Any?>): Boolean {
+        val state = _state.value
+        if (state.stage !in IntentRules.STAGES) return false
+        val proposals = GleoCampingProposals.from(parameters)
+        val changes = IntentRules.resolve(proposals, intentContext(state))
+        if (changes.isEmpty()) {
+            updateAssistant { it.copy(notice = NOTHING_TO_CHANGE, pending = emptyList()) }
+            return false
+        }
+        updateAssistant { it.copy(turns = it.turns + Turn(TurnRole.ASSISTANT, GLEO_ASK), pending = changes, notice = null, busy = false) }
+        return true
+    }
+
     private fun reply(text: String) {
         updateAssistant { it.copy(turns = it.turns + Turn(TurnRole.ASSISTANT, text)) }
         if (_state.value.voiceOn) voice.speak(text)
@@ -1140,7 +1160,7 @@ class CampingViewModel(
     private fun resetAssistant() {
         assistantJob?.cancel()
         if (_state.value.assistant.listening) stopListening()
-        _state.update { it.copy(assistant = AssistantState(available = intents.available)) }
+        _state.update { it.copy(assistant = AssistantState(available = true)) }
     }
 
     // --- 멘트와 음성 안내 ---
@@ -1363,6 +1383,7 @@ class CampingViewModel(
         const val MAX_UTTERANCE = 100
         const val MAX_HISTORY_TURNS = 6
         const val LISTEN_TIMEOUT_MS = 10_000L
+        const val GLEO_ASK = "Gleo 요청이에요. 이렇게 바꿀까요?"
         const val NOT_UNDERSTOOD = "이해하지 못했어요. 아래 예시처럼 말해 주세요."
         /** 데모 기록의 기준 밤 최저기온 (태안 11월 밤 기온 근처). 오늘 최저와 ±5°C 안이면 비슷한 밤으로 쓰인다 */
         const val DEMO_MIN_TEMP_C = 7f

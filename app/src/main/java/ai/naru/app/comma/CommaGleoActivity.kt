@@ -73,6 +73,19 @@ class CommaGleoActivity : ComponentActivity() {
     }
 
     private suspend fun respondWithStatus() {
+        // 차박 중이면 차박 상태로 답한다 (이슈 #79)
+        GleoCampingStatus.snapshot?.let { camping ->
+            callback.send(
+                GleoCallback(
+                    functionName = GleoCommaContract.ACTION_GET_STATUS,
+                    status = GleoCallbackStatus.SUCCESS,
+                    message = "The current car camping night status was retrieved.",
+                    data = "[$camping]",
+                ),
+            )
+            finish()
+            return
+        }
         val stored = RestApplicationServices.activeSession(applicationContext).load()
         val charging = (application as NaruApplication).commaChargingSource.state.value
         val data = JSONObject().apply {

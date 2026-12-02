@@ -94,13 +94,4 @@ class NarrationScriptsTest {
         assertEquals("배터리가 20%예요. 지금 바깥은 맑음, 8°C예요.", NarrationScripts.morning(briefing).template)
     }
 
-    @Test
-    fun `서버 요청 JSON 모양`() {
-        val json = JSONObject(NarrationJson.request(NarrationMoment.BEDTIME, mapOf("테마" to "숲", "배터리퍼센트" to 80, "근거" to listOf("a", "b"))))
-        assertEquals("BEDTIME", json.getString("moment"))
-        assertEquals(80, json.getJSONObject("facts").getInt("배터리퍼센트"))
-        assertEquals("b", json.getJSONObject("facts").getJSONArray("근거").getString(1))
-        assertEquals("안녕하세요", NarrationJson.text("""{"text":" 안녕하세요 "}"""))
-        assertEquals(null, NarrationJson.text("""{"error":"x"}"""))
-    }
 }

@@ -82,22 +82,4 @@ class IntentRulesTest {
         assertEquals(emptyList<ProposedChange>(), IntentRules.resolve(listOf(IntentProposal(IntentAction.SET_TEMPERATURE)), bedtime))
     }
 
-    @Test
-    fun `서버 요청과 응답 JSON`() {
-        val request = JSONObject(IntentJson.request("아니 1도 더", listOf(Turn(TurnRole.USER, "따뜻하게"), Turn(TurnRole.ASSISTANT, "23도로 바꿀까요?")), bedtime))
-        assertEquals("BEDTIME_PREP", request.getJSONObject("context").getString("stage"))
-        assertEquals("07:10", request.getJSONObject("context").getString("sunrise"))
-        assertEquals("assistant", request.getJSONArray("history").getJSONObject(1).getString("role"))
-
-        val reply = IntentJson.reply(
-            """{"reply":"24도로 바꿀까요?","needsClarification":false,"proposals":[
-                {"type":"SET_TEMPERATURE","celsius":24,"deltaC":null,"time":null,"theme":null,"on":null},
-                {"type":"FLY","celsius":null,"deltaC":null,"time":null,"theme":null,"on":null},
-                {"type":"SET_WAKE_TIME","celsius":null,"deltaC":null,"time":"07:30","theme":null,"on":null}]}""",
-        )
-        assertEquals("24도로 바꿀까요?", reply.reply)
-        assertEquals(listOf(IntentAction.SET_TEMPERATURE, IntentAction.SET_WAKE_TIME), reply.proposals.map { it.action })
-        assertEquals(24f, reply.proposals[0].celsius)
-        assertEquals(LocalTime.of(7, 30), reply.proposals[1].time)
-    }
 }

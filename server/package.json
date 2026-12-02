@@ -17,8 +17,5 @@
     "proj4": "2.12.1",
     "tsx": "4.19.2",
     "typescript": "5.7.2"
-  },
-  "dependencies": {
-    "openai": "7.56.0"
   }
 }

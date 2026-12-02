@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -254,15 +255,32 @@ fun NaruStatusPill(text: String, icon: ImageVector, modifier: Modifier = Modifie
  * [iconTint]가 null이면 아이콘 원래 색을 쓴다 (Gleo 앱 아이콘).
  */
 @Composable
-fun NaruInfoPill(text: String, icon: ImageVector, modifier: Modifier = Modifier, iconSize: Int = 16, iconTint: Color? = NaruTheme.colors.text) {
+fun NaruInfoPill(
+    text: String,
+    icon: ImageVector?,
+    modifier: Modifier = Modifier,
+    iconSize: Int = 16,
+    iconTint: Color? = NaruTheme.colors.text,
+    /** 긍정 정보("인허가 등록", "등록된 차박 장소")는 연파랑 바탕 + 파란 글자 (이슈 #85, 피그마에 없는 화면용) */
+    accent: Boolean = false,
+) {
     val colors = NaruTheme.colors
+    val background = if (accent) colors.accentContainer else colors.basicButton
+    val content = if (accent) colors.accent else colors.textStrong
     Row(
-        modifier = modifier.clip(NaruShapes.pill).background(colors.basicButton).padding(horizontal = 10.dp, vertical = 6.dp),
+        modifier = modifier.clip(NaruShapes.pill).background(background).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (iconTint == null) 5.dp else 6.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = iconTint ?: Color.Unspecified, modifier = Modifier.size(iconSize.dp))
-        Text(text = text, style = MaterialTheme.typography.bodyMedium, color = colors.textStrong)
+        icon?.let {
+            val tint = when {
+                iconTint == null -> Color.Unspecified
+                accent -> colors.accent
+                else -> iconTint
+            }
+            Icon(it, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize.dp))
+        }
+        Text(text = text, style = MaterialTheme.typography.bodyMedium, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

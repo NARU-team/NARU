@@ -60,6 +60,16 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import ai.naru.app.ui.theme.Pretendard
+import androidx.compose.ui.text.TextStyle
+import ai.naru.app.ui.components.NaruInfoPill
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
+import ai.naru.app.R
 
 /** 도착 안내에서 누를 수 있는 동작 */
 data class ArrivalActions(
@@ -112,10 +122,15 @@ fun ArrivalScreen(
     var stayHere by remember(nearbyPlaces) { mutableStateOf(false) }
     FigmaFrame(modifier = modifier.fillMaxSize().background(NaruTheme.colors.background)) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(NaruSpacing.panel),
-            verticalArrangement = Arrangement.spacedBy(NaruSpacing.gap),
+            modifier = Modifier.fillMaxSize().padding(horizontal = NaruSpacing.panel, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(ARRIVAL_SECTION_GAP),
         ) {
-            NaruStepHeader(title = if (alternatives != null && arrival != null) "다른 곳 찾기" else "도착 안내 1/3", onBack = actions.onBack)
+            // 피그마 v3 도착 안내 ivi_title: 뒤로 + 나루 로고 + 제목 (이슈 #85)
+            NaruStepHeader(
+                title = if (alternatives != null && arrival != null) "다른 곳 찾기" else "도착 안내 1/3",
+                onBack = actions.onBack,
+                showLogo = true,
+            )
             val loadingName = (loadingSite?.name ?: loadingPlace?.name)?.removeSuffix(" (시연)")
             if (alternatives != null && arrival != null) {
                 AlternativesContent(arrival, alternatives, actions, Modifier.weight(1f))
@@ -191,8 +206,8 @@ private fun ArrivalLoading(title: String, body: String, modifier: Modifier) {
         }
         Row(verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(text = title, style = MaterialTheme.typography.headlineMedium, color = colors.text)
-                Text(text = body, style = MaterialTheme.typography.bodyMedium, color = colors.textTertiary)
+                Text(text = title, style = ArrivalTitleStyle, color = colors.text)
+                Text(text = body, style = MaterialTheme.typography.bodyMedium, color = colors.textDescription)
             }
             NaruSkeleton(Modifier.width(110.dp).height(32.dp), NaruShapes.pill)
         }
@@ -235,41 +250,127 @@ private fun Badge(badge: ArrivalBadge, text: String) {
     }
 }
 
-/** 차량 위치 연동 전: 시연 지역 3곳 중에서 고른다 (디자인에 없는 화면, 같은 카드 스타일) */
+/**
+ * 피그마에 없는 선택 화면의 제목 영역 (이슈 #85). v3 도착 결과 화면과 같은 구조:
+ * 안내 줄(아이콘 16 + 12/14 검정 64%) 위에 큰 제목 28/36 Bold.
+ */
+@Composable
+private fun ArrivalHeading(title: String, icon: ImageVector? = null, note: String? = null) {
+    val colors = NaruTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (icon != null && note != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(icon, contentDescription = null, tint = colors.text, modifier = Modifier.size(16.dp))
+                Text(text = note, style = MaterialTheme.typography.bodyMedium, color = colors.textDescription)
+            }
+        }
+        Text(text = title, style = ArrivalTitleStyle, color = colors.text)
+    }
+}
+
+/** 선택 카드 아래 상태 알약. [accent]면 파랑(등록·인허가), 아니면 회색(확인 필요) */
+private data class ChoicePill(val text: String, val accent: Boolean)
+
+/**
+ * 피그마에 없는 선택 카드 (이슈 #85). 내용이 적은 카드라 v3 홈 모드 카드 구조를 따른다:
+ * 위 그림 띠 120(피그마 v3 밤 분위기 테마 그림) ·
+ * 아래 여백 18 · 라벨 14/17 Medium 파랑 · 이름 18/24 Bold(최소 2줄) · 설명 12/14 · 맨 아래 상태 알약.
+ * 카드 어디를 눌러도 고른 것으로 본다.
+ */
+@Composable
+private fun ArrivalChoiceCard(
+    type: PlaceType,
+    label: String,
+    name: String,
+    lines: List<String>,
+    pill: ChoicePill?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    loading: Boolean = false,
+) {
+    val colors = NaruTheme.colors
+    NaruCard(modifier = modifier.fillMaxHeight(), onClick = onClick, contentPadding = PaddingValues(0.dp)) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            PlaceArt(type)
+            Column(modifier = Modifier.weight(1f).padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(text = label, style = ChoiceLabelStyle, color = colors.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // 장소 이름은 줄이지 않는다. 최소 두 줄 자리를 잡아 짧은 이름도 같은 높이, 더 길면 그대로 다 보인다
+                Text(text = name, style = ChoiceNameStyle, color = colors.text, minLines = 2)
+                Spacer(Modifier.weight(1f))
+                // 시설·상태·버튼은 카드 아래에 붙여 이름 길이와 상관없이 세 카드에서 같은 위치에 둔다
+                for (line in lines) {
+                    Text(text = line, style = MaterialTheme.typography.bodyMedium, color = colors.textDescription)
+                }
+                // 카드 전체가 버튼이라 [고르기]는 두지 않는다. 고른 뒤 불러오는 동안은 상태 알약 자리에 표시
+                val shown = if (loading) ChoicePill("불러오는 중…", accent = true) else pill
+                shown?.let {
+                    Spacer(Modifier.height(4.dp))
+                    NaruInfoPill(text = it.text, icon = if (it.accent) NaruIcons.Check else NaruIcons.Location, accent = it.accent)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 카드 위 그림 띠. 피그마 v3 "차박 모드/밤 분위기" 테마 카드 그림(theme_art/해변·숲·호수, 511×240px)을
+ * 그대로 쓴다 (유저가 카드째 내보낸 PNG에서 그림 부분만 잘라 냄). 카드 모서리는 [NaruCard]가 둥글게 자른다.
+ */
+@Composable
+private fun PlaceArt(type: PlaceType) {
+    val art = when (type) {
+        PlaceType.BEACH -> R.drawable.place_art_beach
+        PlaceType.FOREST -> R.drawable.place_art_forest
+        PlaceType.LAKE -> R.drawable.place_art_lake
+    }
+    Image(
+        painter = painterResource(art),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxWidth().height(PLACE_ART_HEIGHT),
+    )
+}
+
+/** 제목과 카드 사이 추가 여백 (섹션 간격 14에 더함) */
+private val HEADING_EXTRA_GAP = 12.dp
+
+/** 선택 카드 높이 (피그마 v3 밤 분위기 테마 카드 584px). 화면을 다 채우면 길쭉해 보여 고정 */
+private val CHOICE_CARD_HEIGHT = 292.dp
+
+/** 그림 띠 높이 (피그마 theme_art 240px) */
+private val PLACE_ART_HEIGHT = 120.dp
+
+/** 차량 위치 연동 전: 시연 지역 3곳 중에서 고른다 (피그마에 없는 화면, 이슈 #85) */
 @Composable
 private fun SitePicker(sites: List<Site>, unavailable: Boolean, loading: Site?, actions: ArrivalActions, modifier: Modifier) {
     val colors = NaruTheme.colors
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(text = "어디에 도착했나요?", style = MaterialTheme.typography.headlineMedium, color = colors.text)
-            Text(
-                text = "현재 위치로 장소를 찾지 못했어요. 시연 지역에서 고르거나 [현재 위치로 찾기]를 눌러 주세요.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textTertiary,
-            )
-        }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(ARRIVAL_SECTION_GAP)) {
+        // 제목+카드 묶음을 헤더와 하단 바 사이 세로 가운데에 (위아래 남는 공간을 반씩)
+        Spacer(Modifier.weight(1f))
+        ArrivalHeading("어디에 도착했나요?", NaruIcons.Location, "현재 위치로 장소를 찾지 못했어요")
+        // 제목을 카드에서 조금 띄워 위로 (가운데 정렬은 유지)
+        Spacer(Modifier.height(HEADING_EXTRA_GAP))
         if (unavailable && sites.isEmpty()) {
             Text(text = "장소 정보를 불러오지 못했어요. 네트워크 연결을 확인해 주세요.", style = MaterialTheme.typography.bodyLarge, color = colors.text)
             NaruSecondaryButton(text = "다시 불러오기", onClick = actions.onRetrySites)
             return
         }
-        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
+        Row(modifier = Modifier.height(CHOICE_CARD_HEIGHT), horizontalArrangement = Arrangement.spacedBy(ARRIVAL_CARD_GAP)) {
             for (site in sites) {
-                NaruCard(modifier = Modifier.weight(1f).fillMaxHeight(), onClick = { actions.onSelectSite(site) }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(NaruSpacing.small)) {
-                        NaruIconCircle(site.placeType.icon())
-                        Text(text = site.name.removeSuffix(" (시연)"), style = MaterialTheme.typography.titleLarge, color = colors.text)
-                        Text(text = site.permission.text(), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-                        if (site.facilities.isNotEmpty()) {
-                            Text(text = "시설: ${site.facilities.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium, color = colors.textTertiary)
-                        }
-                        Spacer(Modifier.weight(1f))
-                        if (loading == site) Text(text = "오늘 밤 정보를 불러오는 중…", style = MaterialTheme.typography.labelMedium, color = colors.accent)
-                    }
-                }
+                ArrivalChoiceCard(
+                    type = site.placeType,
+                    label = site.placeType.title(),
+                    name = site.name.removeSuffix(" (시연)"),
+                    lines = listOfNotNull(site.facilities.takeIf { it.isNotEmpty() }?.let { "시설: ${it.joinToString(", ")}" }),
+                    pill = ChoicePill(site.permission.text(), accent = site.permission == CampingPermission.ALLOWED),
+                    onClick = { if (loading == null) actions.onSelectSite(site) },
+                    loading = loading == site,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
-        NaruBottomBar(note = "고른 장소의 오늘 밤 날씨와 물때를 조회해요.") {
+        Spacer(Modifier.weight(1f))
+        NaruBottomBar(note = "고른 장소의 오늘 밤 날씨와 물때를 조회해요.", noteIcon = NaruIcons.Check) {
             NaruSecondaryButton(text = "현재 위치로 찾기", onClick = actions.onLocate)
         }
     }
@@ -277,38 +378,35 @@ private fun SitePicker(sites: List<Site>, unavailable: Boolean, loading: Site?, 
 
 /**
  * 시연 지역이 아닌 곳: 좌표만으로는 해변·숲·호수를 알 수 없어 한 번 묻는다 (테마·물때 판단에 필요).
- * 허용 여부·시설 데이터가 없어 판정은 "현장 확인 필요" 쪽으로 보수적으로 나온다.
+ * 허용 여부·시설 데이터가 없어 판정은 "현장 확인 필요" 쪽으로 보수적으로 나온다. (피그마에 없는 화면, 이슈 #85)
  */
 @Composable
 private fun PlaceTypeQuestion(actions: ArrivalActions, modifier: Modifier) {
-    val colors = NaruTheme.colors
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(text = "어떤 곳인가요?", style = MaterialTheme.typography.headlineMedium, color = colors.text)
-            Text(
-                text = "현재 위치의 오늘 밤 날씨를 조회했어요. 등록된 차박 장소가 아니라 허용 여부는 현장에서 확인해 주세요.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textTertiary,
-            )
-        }
-        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(ARRIVAL_SECTION_GAP)) {
+        // 제목+카드 묶음을 헤더와 하단 바 사이 세로 가운데에 (위아래 남는 공간을 반씩)
+        Spacer(Modifier.weight(1f))
+        ArrivalHeading("어떤 곳인가요?")
+        // 제목을 카드에서 조금 띄워 위로 (가운데 정렬은 유지)
+        Spacer(Modifier.height(HEADING_EXTRA_GAP))
+        Row(modifier = Modifier.height(CHOICE_CARD_HEIGHT), horizontalArrangement = Arrangement.spacedBy(ARRIVAL_CARD_GAP)) {
             for (type in PlaceType.entries) {
-                NaruCard(modifier = Modifier.weight(1f).fillMaxHeight(), onClick = { actions.onChoosePlaceType(type) }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(NaruSpacing.small)) {
-                        NaruIconCircle(type.icon())
-                        Text(text = type.title(), style = MaterialTheme.typography.titleLarge, color = colors.text)
-                        Text(text = type.hint(), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-                    }
-                }
+                ArrivalChoiceCard(
+                    type = type,
+                    label = "장소 유형",
+                    name = type.title(),
+                    lines = listOf(type.hint()),
+                    pill = null,
+                    onClick = { actions.onChoosePlaceType(type) },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
-        NaruBottomBar(note = "해변을 고르면 근처 조석 예보로 물때도 확인해요.") {
-            NaruSecondaryButton(text = "시연 지역에서 고르기", onClick = actions.onChangeSite)
-        }
+        Spacer(Modifier.weight(1f))
+        NaruBottomBar(note = "등록된 차박 장소가 아니라 허용 여부는 현장에서 확인해 주세요.", noteIcon = NaruIcons.Check) {}
     }
 }
 
-/** 근처 실제 야영장 (한국관광공사 고캠핑, 거리순 가까운 3곳) */
+/** 근처 실제 야영장 (한국관광공사 고캠핑, 거리순 가까운 3곳). 피그마에 없는 화면 (이슈 #85) */
 @Composable
 private fun NearbyPicker(
     places: List<NearbyPlace>,
@@ -317,55 +415,54 @@ private fun NearbyPicker(
     onStayHere: () -> Unit,
     modifier: Modifier,
 ) {
-    val colors = NaruTheme.colors
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(text = "근처 차박 장소", style = MaterialTheme.typography.headlineMedium, color = colors.text)
-            Text(
-                text = "차량 위치에서 가까운 등록 야영장이에요. 고르면 그곳의 오늘 밤 날씨와 물때를 조회해요.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textTertiary,
-            )
-        }
-        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(ARRIVAL_SECTION_GAP)) {
+        // 제목+카드 묶음을 헤더와 하단 바 사이 세로 가운데에 (위아래 남는 공간을 반씩)
+        Spacer(Modifier.weight(1f))
+        ArrivalHeading("근처 차박 장소")
+        // 제목을 카드에서 조금 띄워 위로 (가운데 정렬은 유지)
+        Spacer(Modifier.height(HEADING_EXTRA_GAP))
+        Row(modifier = Modifier.height(CHOICE_CARD_HEIGHT), horizontalArrangement = Arrangement.spacedBy(ARRIVAL_CARD_GAP)) {
             for (place in places.take(NEARBY_SHOWN)) {
-                val loading = loadingPlace == place
-                NaruCard(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                ArrivalChoiceCard(
+                    type = place.placeType ?: PlaceType.FOREST,
+                    label = listOfNotNull("%.1fkm".format(place.distanceKm), place.kind?.split(",")?.firstOrNull()?.trim()).joinToString(" · "),
+                    name = place.name,
+                    lines = listOfNotNull(place.facilities.takeIf { it.isNotEmpty() }?.let { "시설: ${it.take(3).joinToString(", ")}" }),
+                    pill = nearbyPill(place),
                     onClick = { if (loadingPlace == null) actions.onChoosePlace(place) },
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(NaruSpacing.small)) {
-                        NaruIconCircle((place.placeType ?: PlaceType.FOREST).icon())
-                        Text(text = place.name, style = MaterialTheme.typography.titleLarge, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            text = listOfNotNull("%.1fkm".format(place.distanceKm), place.kind?.split(",")?.firstOrNull()?.trim()).joinToString(" · "),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textSecondary,
-                        )
-                        Text(
-                            text = if (loading) "불러오는 중…" else nearbyPermissionText(place),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (place.permission == CampingPermission.ALLOWED || loading) colors.accent else colors.textTertiary,
-                        )
-                        if (place.facilities.isNotEmpty()) {
-                            Text(
-                                text = "시설: ${place.facilities.take(3).joinToString(", ")}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textTertiary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
+                    loading = loadingPlace == place,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
-        NaruBottomBar(note = NEARBY_SOURCE_NOTE) {
+        Spacer(Modifier.weight(1f))
+        NaruBottomBar(note = NEARBY_SOURCE_NOTE, noteIcon = NaruIcons.Check) {
             NaruSecondaryButton(text = "지금 이 자리", onClick = onStayHere)
-            NaruSecondaryButton(text = "시연 지역에서 고르기", onClick = actions.onChangeSite)
         }
     }
 }
+
+/** 근처 야영장 알약: 인허가 등록(파랑) > 자동차야영장(파랑) > 확인 필요(회색). 등록 사실만 말한다 (AGENTS 5장) */
+private fun nearbyPill(place: NearbyPlace): ChoicePill = when {
+    place.licensed -> ChoicePill("인허가 등록", accent = true)
+    place.permission == CampingPermission.ALLOWED -> ChoicePill("자동차야영장", accent = true)
+    else -> ChoicePill("차박 가능 여부 확인 필요", accent = false)
+}
+
+/** 화면 섹션 사이 (피그마 v3 28px) */
+private val ARRIVAL_SECTION_GAP = 14.dp
+
+/** 카드 사이 (피그마 v3 도착 카드 24px) */
+private val ARRIVAL_CARD_GAP = 12.dp
+
+/** 화면 큰 제목 (피그마 v3 도착 안내 56/72px Bold) */
+private val ArrivalTitleStyle = TextStyle(fontFamily = Pretendard, fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
+
+/** 선택 카드 라벨 (v3 홈 카드 라벨 "쉼표 모드" 28/34px Medium) */
+private val ChoiceLabelStyle = TextStyle(fontFamily = Pretendard, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
+
+/** 선택 카드 이름. 장소 이름이 길어 v3 titleLarge(20)보다 한 단계 작게 (피그마에 없는 화면) */
+private val ChoiceNameStyle = TextStyle(fontFamily = Pretendard, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
 
 private const val NEARBY_SHOWN = 3
 

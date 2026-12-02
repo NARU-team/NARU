@@ -5,6 +5,8 @@ import ai.naru.app.camping.arrival.ArrivalAssessment
 import ai.naru.app.camping.arrival.ArrivalRules
 import ai.naru.app.camping.arrival.Site
 import ai.naru.app.camping.arrival.SiteConditions
+import ai.naru.app.camping.arrival.NightWeather
+import ai.naru.app.camping.arrival.Precipitation
 import ai.naru.app.camping.arrival.PlaceType
 import ai.naru.app.camping.arrival.SiteRepository
 import ai.naru.app.camping.bedtime.BedtimeRules
@@ -61,6 +63,11 @@ import ai.naru.app.vehicle.VehicleResult
 import android.util.Log
 import ai.naru.app.camping.arrival.CampingPermission
 import ai.naru.app.camping.arrival.NearbyPlace
+import ai.naru.app.camping.arrival.Alternatives
+import ai.naru.app.camping.arrival.AlternativesState
+import ai.naru.app.navi.NoRouteLauncher
+import ai.naru.app.navi.RouteDestination
+import ai.naru.app.navi.RouteLauncher
 import ai.naru.app.location.LatLng
 import ai.naru.app.location.FakeLocationGateway
 import ai.naru.app.location.LocationGateway
@@ -118,6 +125,10 @@ data class CampingUiState(
     val loadingPlace: NearbyPlace? = null,
     /** 도착 단계: 고른 장소와 그 판정 결과 */
     val arrival: ArrivalState? = null,
+    /** 도착 단계: "다른 곳 찾기" 화면 (이슈 #72). null이면 판정 결과 화면 */
+    val alternatives: AlternativesState? = null,
+    /** 개발용: 실제 날씨와 상관없이 밤 바람 14m/s로 판정 (시연에서 다른 곳 찾기를 보여 주기 위함, 이슈 #72) */
+    val forceStrongWind: Boolean = false,
     /** 취침 준비 단계: 오늘 밤 설정 */
     val bedtime: BedtimeState? = null,
     /** 세션 시작 전 원래 차량 설정. 기상 단계에서 복구에 쓴다. */
@@ -260,6 +271,8 @@ class CampingViewModel(
     /** 지금 시각. 테스트에서 바꿔 끼운다. */
     private val clock: () -> LocalDateTime = LocalDateTime::now,
     private val sessionOwnership: SessionOwnershipManager = SessionOwnershipManager(),
+    /** 목적지를 차량 내비에 넘긴다 (이슈 #72) */
+    private val routeLauncher: RouteLauncher = NoRouteLauncher,
 ) : ViewModel() {
 
     private val nightPreparer = NightPreparer(vehicle)
@@ -431,7 +444,8 @@ class CampingViewModel(
         showArrival(site, conditions, retried = false)
     }
 
-    private fun showArrival(site: Site, conditions: SiteConditions, retried: Boolean) {
+    private fun showArrival(site: Site, rawConditions: SiteConditions, retried: Boolean) {
+        val conditions = if (_state.value.forceStrongWind) rawConditions.withDemoStrongWind() else rawConditions
         val assessment = ArrivalRules.assess(site, conditions)
         _state.update { it.copy(arrival = ArrivalState(site, conditions, assessment, fetchedAt = clock(), retried = retried), loadingSite = null) }
         narrate(NarrationScripts.arrival(site, conditions, assessment))
@@ -507,12 +521,58 @@ class CampingViewModel(
         loadConditions(arrival.site, retried = true)
     }
 
+    /**
+     * 판정 결과 [다른 곳 찾기] (이슈 #72): 차량 위치 근처 야영장 중 지금 장소를 뺀 가까운 3곳.
+     * 위치를 모르면 근처 야영장으로 고른 장소의 좌표를 기준으로 쓴다.
+     */
+    fun findAlternatives() {
+        val arrival = _state.value.arrival ?: return
+        if (_state.value.stage != CampingStage.ARRIVAL_CHECK) return
+        _state.update { it.copy(alternatives = AlternativesState(loading = true)) }
+        viewModelScope.launch {
+            val campPlace = _state.value.nearbyPlaces.firstOrNull { CAMP_SITE_PREFIX + it.id == arrival.site.id }
+            val origin = (if (location.hasPermission()) location.lastKnown() else null)
+                ?: campPlace?.let { LatLng(it.lat, it.lon) }
+            val places = origin?.let { siteRepository.nearby(it) }.orEmpty()
+            if (_state.value.stage != CampingStage.ARRIVAL_CHECK || _state.value.alternatives == null) return@launch
+            val picked = Alternatives.pick(places, arrival.site.id.removePrefix(CAMP_SITE_PREFIX))
+            _state.update { it.copy(alternatives = AlternativesState(loading = false, origin = origin, places = picked)) }
+        }
+    }
+
+    /** 다른 곳 찾기 ← : 판정 결과로 돌아간다 */
+    fun closeAlternatives() = _state.update { it.copy(alternatives = null) }
+
+    /** [그래도 여기서 쉴게요]: 지금 장소로 취침 준비를 이어 간다 */
+    fun stayDespiteAlternatives() {
+        _state.update { it.copy(alternatives = null) }
+        confirmArrival()
+    }
+
+    /**
+     * [N번으로 안내받기]: 내비에 목적지를 넘기고, 그 장소의 오늘 밤 정보를 미리 판정해 보여 준다.
+     * 내비 안내 시작 여부와 상관없이 도착 판정은 규칙으로 다시 한다.
+     */
+    fun guideTo(place: NearbyPlace) {
+        routeLauncher.route(RouteDestination(place.id, place.name, place.lat, place.lon, place.address))
+        _state.update { it.copy(alternatives = null, nearbyPlaces = (it.nearbyPlaces + place).distinctBy { p -> p.id }) }
+        choosePlace(place)
+    }
+
+    /** 개발용 "바람 강함" 판정 켜기/끄기 */
+    fun toggleForceStrongWind() = _state.update { it.copy(forceStrongWind = !it.forceStrongWind) }
+
+    private fun SiteConditions.withDemoStrongWind(): SiteConditions = copy(
+        weather = (weather ?: NightWeather(minTempC = DEMO_MIN_TEMP_C, precipitation = Precipitation.NONE, strongWind = true))
+            .copy(strongWind = true, maxWindMs = DEMO_WIND_MS),
+    )
+
     /** [장소 바꾸기]: 장소 고르기로 돌아간다 */
     fun changeSite() {
         if (_state.value.stage != CampingStage.ARRIVAL_CHECK) return
         stopNarration()
         locateJob?.cancel()
-        _state.update { it.copy(arrival = null, loadingSite = null, hereConditions = null, locating = false, nearbyPlaces = emptyList(), loadingPlace = null) }
+        _state.update { it.copy(arrival = null, alternatives = null, loadingSite = null, hereConditions = null, locating = false, nearbyPlaces = emptyList(), loadingPlace = null) }
     }
 
     private fun loadConditions(site: Site, retried: Boolean) {
@@ -631,6 +691,7 @@ class CampingViewModel(
             state.stage == CampingStage.BEDTIME_PREP && state.bedtimeStep == BedtimeStep.THEME ->
                 _state.update { it.copy(bedtimeStep = BedtimeStep.SETTINGS) }
             state.stage == CampingStage.BEDTIME_PREP -> dispatch(CampingEvent.BackToArrival)
+            state.stage == CampingStage.ARRIVAL_CHECK && state.alternatives != null -> closeAlternatives()
             state.stage == CampingStage.ARRIVAL_CHECK -> cancel()
         }
     }
@@ -1241,6 +1302,7 @@ class CampingViewModel(
                     hereConditions = null,
                     nearbyPlaces = if (event is CampingEvent.Start) emptyList() else it.nearbyPlaces,
                     loadingPlace = null,
+                    alternatives = null,
                     bedtime = if (event is CampingEvent.Start) null else it.bedtime,
                     backup = if (event is CampingEvent.Start) null else it.backup,
                     temperatureApply = if (event is CampingEvent.Start) null else it.temperatureApply,
@@ -1290,6 +1352,8 @@ class CampingViewModel(
         const val NOT_UNDERSTOOD = "이해하지 못했어요. 아래 예시처럼 말해 주세요."
         /** 데모 기록의 기준 밤 최저기온 (태안 11월 밤 기온 근처). 오늘 최저와 ±5°C 안이면 비슷한 밤으로 쓰인다 */
         const val DEMO_MIN_TEMP_C = 7f
+        /** 개발용 "바람 강함" 판정의 밤 최대 풍속 (피그마 v3 예시값) */
+        const val DEMO_WIND_MS = 14f
 
         const val VOICE_UNAVAILABLE = "음성 입력을 쓸 수 없어요. 글로 입력해 주세요."
         const val DONE = "바꿨어요."

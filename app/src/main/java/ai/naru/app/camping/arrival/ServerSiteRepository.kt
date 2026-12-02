@@ -100,6 +100,7 @@ object ServerJson {
                 lon = p.getDouble("lon"),
                 // 이슈 #69 이전 서버 응답에는 없다 → 없으면 false
                 licensed = p.optBoolean("licensed", false),
+                address = if (p.isNull("address")) null else p.optString("address").ifBlank { null },
             )
         }
     }

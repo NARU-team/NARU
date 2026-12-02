@@ -84,6 +84,8 @@ dependencies {
     implementation(libs.pleos.fused.location)
     implementation(libs.pleos.text.to.speech)
     implementation(libs.pleos.speech.to.text)
+    // NaviHelper: 다른 곳 찾기 [N번으로 안내받기] (이슈 #72)
+    implementation(libs.pleos.navi.helper)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

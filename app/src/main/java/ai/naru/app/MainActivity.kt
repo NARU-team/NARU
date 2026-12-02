@@ -91,6 +91,7 @@ private fun NaruApp(app: NaruApplication) {
                 app.speechInput,
                 app.locationGateway,
                 sessionOwnership = app.sessionOwnership,
+                routeLauncher = app.routeLauncher,
             ) } },
     )
 
@@ -215,7 +216,12 @@ private fun NaruApp(app: NaruApplication) {
                     askPlaceType = state.hereConditions != null,
                     nearbyPlaces = state.nearbyPlaces,
                     loadingPlace = state.loadingPlace,
+                    alternatives = state.alternatives,
                     actions = ArrivalActions(
+                        onFindAlternatives = campingViewModel::findAlternatives,
+                        onStayHere = campingViewModel::stayDespiteAlternatives,
+                        onGuideTo = campingViewModel::guideTo,
+                        loadMap = app.staticMapLoader::load,
                         onLocate = { requestLocation(true) },
                         onChoosePlaceType = campingViewModel::choosePlaceType,
                         onChoosePlace = campingViewModel::choosePlace,
@@ -354,6 +360,8 @@ private fun NaruApp(app: NaruApplication) {
                 onAddSampleRecords = campingViewModel::addSampleRecords,
                 onLoadDemoRecords = campingViewModel::loadDemoRecords,
                 onClearRecords = campingViewModel::clearRecords,
+                forceStrongWind = campingState.forceStrongWind,
+                onToggleStrongWind = campingViewModel::toggleForceStrongWind,
                 modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
             )
         }

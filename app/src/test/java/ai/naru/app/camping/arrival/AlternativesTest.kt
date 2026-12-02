@@ -1,0 +1,32 @@
+package ai.naru.app.camping.arrival
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class AlternativesTest {
+
+    private fun place(id: String, km: Double) = NearbyPlace(
+        id = id, name = id, kind = null, placeType = null, permission = CampingPermission.ALLOWED,
+        facilities = emptyList(), distanceKm = km, lat = 36.5, lon = 126.3,
+    )
+
+    @Test
+    fun `지금 장소는 빼고 가까운 순 3곳`() {
+        val picked = Alternatives.pick(listOf(place("a", 5.0), place("here", 0.1), place("b", 2.0), place("c", 9.0), place("d", 7.0)), "here")
+        assertEquals(listOf("b", "a", "d"), picked.map { it.id })
+    }
+
+    @Test
+    fun `소요 시간 근사 - 4_2km는 9분, 아주 가까워도 1분`() {
+        assertEquals(9, Alternatives.driveMinutes(4.2))
+        assertEquals(1, Alternatives.driveMinutes(0.0))
+    }
+
+    @Test
+    fun `바람 이유 문구에 최대 풍속`() {
+        val conditions = SiteConditions(weather = NightWeather(5f, Precipitation.NONE, strongWind = true, maxWindMs = 14f), highTides = emptyList())
+        val (badge, text) = Alternatives.reason(ArrivalAssessment(ArrivalGrade.MOVE, listOf(ArrivalReason.StrongWind)), conditions)
+        assertEquals("바람 강함", badge)
+        assertEquals("지금 있는 곳은 밤새 바람이 14m/s까지 불어요.", text)
+    }
+}

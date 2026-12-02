@@ -6,6 +6,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import ai.naru.app.camping.arrival.NearbyPlace
+import ai.naru.app.camping.arrival.AlternativesState
+import ai.naru.app.location.LatLng
+import android.graphics.Bitmap
 import ai.naru.app.camping.ArrivalState
 import ai.naru.app.camping.NarrationState
 import ai.naru.app.camping.arrival.ArrivalBadge
@@ -71,6 +74,14 @@ data class ArrivalActions(
     val onChoosePlaceType: (PlaceType) -> Unit = {},
     /** 근처 야영장 고르기 (이슈 #46) */
     val onChoosePlace: (NearbyPlace) -> Unit = {},
+    /** 이동 권장일 때 [다른 곳 찾기] (이슈 #72) */
+    val onFindAlternatives: () -> Unit = {},
+    /** 다른 곳 찾기 [그래도 여기서 쉴게요] */
+    val onStayHere: () -> Unit = {},
+    /** 다른 곳 찾기 [N번으로 안내받기] */
+    val onGuideTo: (NearbyPlace) -> Unit = {},
+    /** 다른 곳 찾기 지도 이미지 (중계 서버 → 네이버 Static Map). 실패하면 null */
+    val loadMap: suspend (LatLng, List<NearbyPlace>, Int, Int) -> Bitmap? = { _, _, _, _ -> null },
 )
 
 private val hhmm: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
@@ -94,6 +105,8 @@ fun ArrivalScreen(
     /** 현재 위치 근처의 실제 야영장. 있으면 장소 유형 대신 먼저 보여준다 */
     nearbyPlaces: List<NearbyPlace> = emptyList(),
     loadingPlace: NearbyPlace? = null,
+    /** 다른 곳 찾기 화면 (이슈 #72) */
+    alternatives: AlternativesState? = null,
 ) {
     // [지금 이 자리]를 누르면 근처 야영장 대신 장소 유형을 묻는다 (화면 안 상태)
     var stayHere by remember(nearbyPlaces) { mutableStateOf(false) }
@@ -102,9 +115,11 @@ fun ArrivalScreen(
             modifier = Modifier.fillMaxSize().padding(NaruSpacing.panel),
             verticalArrangement = Arrangement.spacedBy(NaruSpacing.gap),
         ) {
-            NaruStepHeader(title = "도착 안내 1/3", onBack = actions.onBack)
+            NaruStepHeader(title = if (alternatives != null && arrival != null) "다른 곳 찾기" else "도착 안내 1/3", onBack = actions.onBack)
             val loadingName = (loadingSite?.name ?: loadingPlace?.name)?.removeSuffix(" (시연)")
-            if (locating) {
+            if (alternatives != null && arrival != null) {
+                AlternativesContent(arrival, alternatives, actions, Modifier.weight(1f))
+            } else if (locating) {
                 ArrivalLoading("현재 위치를 확인하고 있어요", "차량 위치로 근처 장소와 오늘 밤 날씨, 물때를 찾아요.", Modifier.weight(1f))
             } else if (loadingName != null) {
                 ArrivalLoading("$loadingName 정보를 불러오고 있어요", "오늘 밤 날씨, 물때, 이용 정보를 조회해요.", Modifier.weight(1f))
@@ -157,6 +172,7 @@ private fun ArrivalResult(arrival: ArrivalState, narration: NarrationState?, act
                 NaruSecondaryButton(text = p.buttons.confirmText, onClick = actions.onConfirm)
             }
             if (p.buttons.showRetry) NaruPrimaryButton(text = "한 번 더 불러오기", onClick = actions.onRetry)
+            if (p.state == ArrivalStatus.MOVE) NaruPrimaryButton(text = "다른 곳 찾기", onClick = actions.onFindAlternatives)
         }
     }
 }

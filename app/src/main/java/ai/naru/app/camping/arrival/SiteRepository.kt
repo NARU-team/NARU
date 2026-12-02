@@ -41,6 +41,8 @@ data class NearbyPlace(
     val lat: Double,
     val lon: Double,
     val licensed: Boolean = false,
+    /** 주소. 내비 안내에 쓴다 (이슈 #72) */
+    val address: String? = null,
 )
 
 /**

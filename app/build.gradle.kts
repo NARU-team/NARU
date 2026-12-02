@@ -41,10 +41,14 @@ android {
             // 시연 위치 고정(몽산포, 이슈 #88): 디버그는 기본 켬, -PdemoLocation=false로 실제 위치
             buildConfigField("boolean", "DEMO_LOCATION",
                 providers.gradleProperty("demoLocation").orElse("true").get().toBoolean().toString())
+            // 시연 기록 자동 넣기(이슈 #92): 기록이 없으면 취침 준비에 들어갈 때 시연 기록 4건을 넣는다. -PdemoRecords=false로 끔
+            buildConfigField("boolean", "DEMO_RECORDS",
+                providers.gradleProperty("demoRecords").orElse("true").get().toBoolean().toString())
         }
         release {
             buildConfigField("boolean", "DEMO_MODE", "false")
             buildConfigField("boolean", "DEMO_LOCATION", "false")
+            buildConfigField("boolean", "DEMO_RECORDS", "false")
         }
     }
 

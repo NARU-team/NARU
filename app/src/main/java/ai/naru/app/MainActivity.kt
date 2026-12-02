@@ -93,6 +93,7 @@ private fun NaruApp(app: NaruApplication) {
                 sessionOwnership = app.sessionOwnership,
                 routeLauncher = app.routeLauncher,
                 batteryAlertEnabled = { app.userFeatures.batteryAlert },
+                seedDemoRecords = BuildConfig.DEMO_RECORDS,
             ) } },
     )
 
@@ -276,8 +277,6 @@ private fun NaruApp(app: NaruApplication) {
                         batteryPercent = state.batteryPercent,
                         cabinTempC = state.cabinTempC,
                         assistant = state.assistant,
-                        voiceInputAvailable = false,
-                        voiceOn = state.voiceOn,
                         actions = BedtimeScreenActions(
                             onBack = campingViewModel::back,
                             onClose = campingViewModel::cancel,
@@ -285,7 +284,7 @@ private fun NaruApp(app: NaruApplication) {
                             onSetSunriseWake = campingViewModel::setSunriseWake,
                             onSetWakeTime = campingViewModel::setWakeTime,
                             onNext = campingViewModel::goToThemeStep,
-                            onToggleVoice = campingViewModel::toggleVoice,
+                            onChip = campingViewModel::proposeChip,
                             assistant = AssistantActions(
                                 onAsk = campingViewModel::ask,
                                 onToggleListening = campingViewModel::toggleListening,

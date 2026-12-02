@@ -130,6 +130,22 @@ class CampingViewModelTest {
         assertFalse(sound.playing)
     }
 
+    @Test
+    fun `요청 버튼은 승인 카드만 띄우고 바꾸기를 눌러야 온도가 바뀐다`() {
+        val vm = viewModel()
+        vm.goToBedtime() // 24°C
+        val warmer = ai.naru.app.camping.bedtime.SuggestionChip(
+            "더 따뜻하게",
+            ai.naru.app.camping.intent.IntentProposal(ai.naru.app.camping.intent.IntentAction.ADJUST_TEMPERATURE, deltaC = 1f),
+        )
+        vm.proposeChip(warmer)
+        assertEquals(listOf(ProposedChange.Temperature(24f, 25f)), vm.state.value.assistant.pending)
+        assertEquals(24f, vm.state.value.bedtime?.settings?.targetTempC)
+
+        vm.approveChanges()
+        assertEquals(25f, vm.state.value.bedtime?.settings?.targetTempC)
+    }
+
     // --- 테마 끄기 (피그마 v2 갱신) ---
 
     @Test

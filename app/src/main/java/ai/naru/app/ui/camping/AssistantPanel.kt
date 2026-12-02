@@ -133,7 +133,9 @@ private fun PendingChanges(changes: List<ProposedChange>, actions: AssistantActi
 /** 지금 값 → 바뀔 값 */
 fun ProposedChange.describe(): String = when (this) {
     is ProposedChange.Temperature -> "설정 온도 ${from.formatTemp()}°C → ${to.formatTemp()}°C"
-    is ProposedChange.WakeTime -> "기상 시각 ${from.format(hhmm)} → ${to.format(hhmm)}${if (sunrise) " (일출)" else ""}"
+    // 일출 기상은 일출 시각이 아니라 해 뜨기 몇 분 전이라, "(일출)"만 쓰면 일출 시각으로 오해했다 (이슈 #92)
+    is ProposedChange.WakeTime -> "기상 시각 ${from.format(hhmm)} → ${to.format(hhmm)}" +
+        if (sunrise) " (해 뜨기 ${ai.naru.app.camping.bedtime.BedtimeThresholds.SUNRISE_LEAD_MINUTES}분 전)" else ""
     is ProposedChange.Theme -> "밤 테마 ${from.themeLabel()} → ${to.themeLabel()}"
     is ProposedChange.Sound -> "테마 소리 ${if (on) "켜기" else "끄기"}"
     is ProposedChange.Voice -> "음성 안내 ${if (on) "켜기" else "끄기"}"

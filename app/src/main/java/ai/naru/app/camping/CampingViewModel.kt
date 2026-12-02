@@ -26,6 +26,7 @@ import ai.naru.app.camping.morning.SettingsRestorer
 import ai.naru.app.camping.intent.DisabledIntent
 import ai.naru.app.camping.intent.GleoCampingProposals
 import ai.naru.app.camping.intent.IntentContext
+import ai.naru.app.camping.intent.IntentProposal
 import ai.naru.app.camping.intent.IntentRepository
 import ai.naru.app.camping.intent.IntentRules
 import ai.naru.app.camping.intent.ProposedChange
@@ -275,6 +276,8 @@ class CampingViewModel(
     private val routeLauncher: RouteLauncher = NoRouteLauncher,
     /** 처음 시작하기의 배터리 알림 토글. 끄면 하한 경고도 하지 않는다 (이슈 #81, 유저 결정) */
     private val batteryAlertEnabled: () -> Boolean = { true },
+    /** 디버그 시연: 기록이 없으면 취침 준비에 들어갈 때 시연 기록을 넣는다 (BuildConfig.DEMO_RECORDS, 이슈 #92) */
+    private val seedDemoRecords: Boolean = false,
 ) : ViewModel() {
 
     private val nightPreparer = NightPreparer(vehicle)
@@ -578,6 +581,9 @@ class CampingViewModel(
             val range = capabilities.targetTemperatureRange
             val lightSupported = capabilities.ambientBrightnessRange != null
             val minTemp = arrival.conditions.weather?.minTempC
+            // 디버그 시연: 기록이 없으면 오늘 밤 최저기온에 맞춘 시연 기록을 넣는다 (실제 측정값 아님, 이슈 #92).
+            // 에뮬레이터의 밤은 몇 분이라 실제 기록으로는 아침 예상 배터리가 나오지 않는다
+            if (seedDemoRecords && _state.value.records.isEmpty()) replaceWithDemoRecords(minTemp ?: DEMO_MIN_TEMP_C)
             val hint = FeedbackRules.hint(_state.value.records, minTemp)
             val recommendation = BedtimeRules.recommendTemperature(
                 minTempC = minTemp,
@@ -820,13 +826,17 @@ class CampingViewModel(
      */
     fun loadDemoRecords() {
         viewModelScope.launch {
-            val minTemp = _state.value.arrival?.conditions?.weather?.minTempC ?: DEMO_MIN_TEMP_C
-            recordStore.clear()
-            var records = emptyList<SessionRecord>()
-            for (record in SampleRecords.demo(clock(), minTemp)) records = recordStore.append(record)
-            _state.update { it.copy(records = records) }
+            replaceWithDemoRecords(_state.value.arrival?.conditions?.weather?.minTempC ?: DEMO_MIN_TEMP_C)
             updateBedtime { it }
         }
+    }
+
+    /** 기존 기록을 지우고 시연 기록 4건으로 바꾼다 (실제 측정값 아님) */
+    private suspend fun replaceWithDemoRecords(minTemp: Float) {
+        recordStore.clear()
+        var records = emptyList<SessionRecord>()
+        for (record in SampleRecords.demo(clock(), minTemp)) records = recordStore.append(record)
+        _state.update { it.copy(records = records) }
     }
 
     /** 개발용: 기록을 모두 지운다. */
@@ -1089,16 +1099,23 @@ class CampingViewModel(
      * 쉼표 항목(restSound)이 와도 차박 테마·소리로 바꿔 받는다.
      * @return 제안을 띄웠으면 true
      */
-    fun proposeFromGleo(parameters: Map<String, Any?>): Boolean {
+    fun proposeFromGleo(parameters: Map<String, Any?>): Boolean = propose(GleoCampingProposals.from(parameters), GLEO_ASK)
+
+    /** 나루 제안 요청 버튼 (이슈 #92): 정해진 제안을 승인 카드로 띄운다. [바꾸기]를 눌러야 적용 */
+    fun proposeChip(chip: ai.naru.app.camping.bedtime.SuggestionChip) {
+        propose(listOf(chip.proposal), CHIP_ASK)
+    }
+
+    /** 제안을 규칙으로 검사해 승인 카드로 띄운다. 바꿀 것이 없으면 그대로 둔다고 알린다 */
+    private fun propose(proposals: List<IntentProposal>, ask: String): Boolean {
         val state = _state.value
         if (state.stage !in IntentRules.STAGES) return false
-        val proposals = GleoCampingProposals.from(parameters)
         val changes = IntentRules.resolve(proposals, intentContext(state))
         if (changes.isEmpty()) {
             updateAssistant { it.copy(notice = NOTHING_TO_CHANGE, pending = emptyList()) }
             return false
         }
-        updateAssistant { it.copy(turns = it.turns + Turn(TurnRole.ASSISTANT, GLEO_ASK), pending = changes, notice = null, busy = false) }
+        updateAssistant { it.copy(turns = it.turns + Turn(TurnRole.ASSISTANT, ask), pending = changes, notice = null, busy = false) }
         return true
     }
 
@@ -1354,6 +1371,7 @@ class CampingViewModel(
         const val MAX_HISTORY_TURNS = 6
         const val LISTEN_TIMEOUT_MS = 10_000L
         const val GLEO_ASK = "Gleo 요청이에요. 이렇게 바꿀까요?"
+        const val CHIP_ASK = "이렇게 바꿀까요?"
         const val NOT_UNDERSTOOD = "이해하지 못했어요. 아래 예시처럼 말해 주세요."
         /** 데모 기록의 기준 밤 최저기온 (태안 11월 밤 기온 근처). 오늘 최저와 ±5°C 안이면 비슷한 밤으로 쓰인다 */
         const val DEMO_MIN_TEMP_C = 7f

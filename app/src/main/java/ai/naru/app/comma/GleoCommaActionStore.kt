@@ -18,7 +18,8 @@ data class GleoCommaAction(
     }
 }
 
-enum class GleoNavigationDecision { OPEN_COMMA, DISCARD }
+/** OPEN_COMMA: 쉼표 화면으로, TO_CAMPING: 진행 중인 차박에 제안으로 (이슈 #79), DISCARD: 버림 */
+enum class GleoNavigationDecision { OPEN_COMMA, TO_CAMPING, DISCARD }
 
 fun gleoNavigationDecision(
     action: GleoCommaAction,
@@ -28,10 +29,11 @@ fun gleoNavigationDecision(
 ): GleoNavigationDecision {
     val validExtension = action.action != GleoCommaContract.ACTION_EXTEND_REST ||
         activeRestPhase in setOf(RestPhase.RESTING, RestPhase.WAKING)
-    return if (!action.isExpired(nowWallMillis) && campingIdle && validExtension) {
-        GleoNavigationDecision.OPEN_COMMA
-    } else {
-        GleoNavigationDecision.DISCARD
+    return when {
+        action.isExpired(nowWallMillis) -> GleoNavigationDecision.DISCARD
+        !campingIdle && action.action == GleoCommaContract.ACTION_PROPOSE_SETTINGS -> GleoNavigationDecision.TO_CAMPING
+        campingIdle && validExtension -> GleoNavigationDecision.OPEN_COMMA
+        else -> GleoNavigationDecision.DISCARD
     }
 }
 

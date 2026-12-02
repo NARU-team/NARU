@@ -7,14 +7,12 @@ import ai.naru.app.camping.morning.AndroidMorningAlarm
 import ai.naru.app.camping.intent.DisabledIntent
 import ai.naru.app.camping.intent.IntentRepository
 import ai.naru.app.camping.intent.PleosSpeechInput
-import ai.naru.app.camping.intent.ServerIntentRepository
 import ai.naru.app.camping.intent.SpeechInput
 import ai.naru.app.camping.morning.MorningAlarm
 import ai.naru.app.location.LocationGateway
 import ai.naru.app.location.PleosLocationGateway
 import ai.naru.app.camping.narration.NarrationRepository
 import ai.naru.app.camping.narration.PleosVoiceGuide
-import ai.naru.app.camping.narration.ServerNarrationRepository
 import ai.naru.app.camping.narration.TemplateOnlyNarration
 import ai.naru.app.camping.narration.VoiceGuide
 import ai.naru.app.camping.night.AndroidNightSound
@@ -84,20 +82,14 @@ class NaruApplication : Application() {
 
     val morningAlarm: MorningAlarm by lazy { AndroidMorningAlarm(this) }
 
-    /** 서버가 있으면 AI 멘트(서버에서 LLM 호출), 없으면 준비된 문장만 쓴다. */
-    val narrationRepository: NarrationRepository by lazy {
-        if (BuildConfig.SERVER_URL.isNotBlank()) ServerNarrationRepository(BuildConfig.SERVER_URL) else TemplateOnlyNarration
-    }
+    /** 안내 멘트는 준비된 문장만 쓴다 (OpenAI 제거, 이슈 #79) */
+    val narrationRepository: NarrationRepository = TemplateOnlyNarration
 
     val voiceGuide: VoiceGuide by lazy { PleosVoiceGuide(this) }
 
-    /** 발화 해석: 서버가 있을 때만 (LLM 호출은 서버에서) */
-    val intentRepository: IntentRepository by lazy {
-        if (BuildConfig.SERVER_URL.isNotBlank()) ServerIntentRepository(BuildConfig.SERVER_URL) else DisabledIntent
-    }
+    /** 앱 안 발화 해석은 쓰지 않는다. 말 해석은 Gleo가 하고 앱은 제안만 받는다 (이슈 #79) */
+    val intentRepository: IntentRepository = DisabledIntent
 
-    /** 음성 입력 (Pleos SpeechToText, ON_DEVICE) */
-    val speechInput: SpeechInput by lazy { PleosSpeechInput(this) }
 
     /** 차량 위치 (Pleos FusedLocation, 이슈 #44) */
     val locationGateway: LocationGateway by lazy { PleosLocationGateway(this) }

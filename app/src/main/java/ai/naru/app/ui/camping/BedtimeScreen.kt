@@ -186,15 +186,8 @@ private fun SuggestionPanel(
             bedtime.feedbackHint?.let { NaruChip(FeedbackRules.chipText(it), icon = NaruIcons.Check) }
             batteryPercent?.let { NaruChip("배터리 $it%", icon = NaruIcons.Battery) }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (assistant.available) {
-                for (chip in BedtimeTexts.suggestionChips(bedtime.settings, bedtime.sunrise)) NaruSecondaryButton(text = chip, onClick = { actions.onAsk(chip) }, enabled = !assistant.busy)
-            }
-            Spacer(Modifier.weight(1f))
-            if (assistant.available && voiceInputAvailable) {
-                NaruSecondaryButton(text = if (assistant.listening) "그만 듣기" else "나루에게 말하기", onClick = actions.onToggleListening, enabled = !assistant.busy)
-            }
-        }
+        // 말로 바꾸기는 Gleo로 (이슈 #79). 앱 안 마이크·예시 버튼은 뺐다
+        Text(text = GLEO_HINT, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
     }
 }
 
@@ -337,3 +330,6 @@ private fun WakeCard(bedtime: BedtimeState, actions: BedtimeScreenActions, modif
         )
     }
 }
+
+/** 나루 제안 패널의 Gleo 안내 (이슈 #79) */
+internal const val GLEO_HINT = "Gleo에게 \"나루, 1도 올려 줘\"처럼 말하면 여기서 바꿀지 물어볼게요."

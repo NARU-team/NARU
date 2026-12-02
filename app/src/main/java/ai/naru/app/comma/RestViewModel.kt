@@ -32,10 +32,8 @@ class RestViewModel(application: Application) : AndroidViewModel(application) {
     private val history = RestApplicationServices.history(application)
     private val activeSessions = RestApplicationServices.activeSession(application)
     private val alarmScheduler = RestAlarmScheduler(application)
-    private val intentRepository: CommaIntentRepository = BuildConfig.SERVER_URL
-        .takeIf(String::isNotBlank)
-        ?.let(::ServerCommaIntentRepository)
-        ?: DisabledCommaIntentRepository
+    // 서버(OpenAI) 해석은 제거, 텍스트 입력은 앱 안 규칙만 쓴다. 음성 제안은 Gleo (이슈 #79)
+    private val intentRepository: CommaIntentRepository = DisabledCommaIntentRepository
     private var intentRequestSequence = 0L
     private var intentRequestJob: Job? = null
     private var intentProcessing = false

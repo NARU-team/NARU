@@ -60,14 +60,20 @@
             android:noHistory="true">
             <intent-filter>
                 <action android:name="NARU_COMMA_PROPOSE_SETTINGS" />
+                <!-- 실제 Gleo는 패키지명을 붙여 보낸다 (에뮬레이터 로그 2026-12-02) -->
+                <action android:name="ai.naru.app.NARU_COMMA_PROPOSE_SETTINGS" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <intent-filter>
                 <action android:name="NARU_COMMA_EXTEND_REST" />
+                <!-- 실제 Gleo는 패키지명을 붙여 보낸다 (에뮬레이터 로그 2026-12-02) -->
+                <action android:name="ai.naru.app.NARU_COMMA_EXTEND_REST" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <intent-filter>
                 <action android:name="NARU_COMMA_GET_STATUS" />
+                <!-- 실제 Gleo는 패키지명을 붙여 보낸다 (에뮬레이터 로그 2026-12-02) -->
+                <action android:name="ai.naru.app.NARU_COMMA_GET_STATUS" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>

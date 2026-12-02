@@ -3,6 +3,7 @@ package ai.naru.app
 import ai.naru.app.camping.CampingViewModel
 import ai.naru.app.comma.CommaRoute
 import ai.naru.app.comma.GleoCommaActionStore
+import ai.naru.app.comma.GleoCampingStatus
 import ai.naru.app.comma.GleoCommaContract
 import ai.naru.app.comma.GleoNavigationDecision
 import ai.naru.app.comma.RestApplicationServices
@@ -88,8 +89,7 @@ private fun NaruApp(app: NaruApplication) {
                 app.voiceGuide,
                 app.recordStore,
                 app.intentRepository,
-                app.speechInput,
-                app.locationGateway,
+                location = app.locationGateway,
                 sessionOwnership = app.sessionOwnership,
                 routeLauncher = app.routeLauncher,
             ) } },
@@ -123,7 +123,30 @@ private fun NaruApp(app: NaruApplication) {
             )
         ) {
             GleoNavigationDecision.OPEN_COMMA -> restOpen = true
+            // 차박 중: 나루 제안 패널에 "바꿀까요?" (이슈 #79)
+            GleoNavigationDecision.TO_CAMPING -> {
+                campingViewModel.proposeFromGleo(action.parameters)
+                GleoCommaActionStore.consume(action.requestId)
+            }
             GleoNavigationDecision.DISCARD -> GleoCommaActionStore.consume(action.requestId)
+        }
+    }
+    // Gleo 상태 조회용 차박 상태 (이슈 #79)
+    LaunchedEffect(campingState.stage, campingState.bedtime, campingState.batteryPercent) {
+        val s = campingState
+        GleoCampingStatus.snapshot = if (s.stage == CampingStage.IDLE) null else org.json.JSONObject().apply {
+            put("mode", "CAMPING")
+            put("stage", s.stage.name)
+            s.bedtime?.settings?.let {
+                put("targetTemperatureCelsius", it.targetTempC.toDouble())
+                put("wakeTime", it.wakeAt.toString())
+                put("theme", it.theme.name)
+            }
+            s.batteryPercent?.let { put("batteryPercent", it) }
+            s.bedtime?.forecast?.let {
+                put("morningBatteryLowPercent", it.lowPercent)
+                put("morningBatteryHighPercent", it.highPercent)
+            }
         }
     }
     var locationGranted by remember { mutableStateOf(app.locationGateway.hasPermission()) }
@@ -243,7 +266,7 @@ private fun NaruApp(app: NaruApplication) {
                         batteryPercent = state.batteryPercent,
                         cabinTempC = state.cabinTempC,
                         assistant = state.assistant,
-                        voiceInputAvailable = true,
+                        voiceInputAvailable = false,
                         voiceOn = state.voiceOn,
                         actions = BedtimeScreenActions(
                             onBack = campingViewModel::back,
@@ -280,7 +303,7 @@ private fun NaruApp(app: NaruApplication) {
                 // 피그마 v2 차박 중 (이슈 #39)
                 CampingStage.NIGHT -> NightScreen(
                     state = state,
-                    voiceInputAvailable = true,
+                    voiceInputAvailable = false,
                     actions = NightScreenActions(
                         onToggleSound = campingViewModel::toggleSound,
                         onEndNow = campingViewModel::endNow,
@@ -337,7 +360,7 @@ private fun NaruApp(app: NaruApplication) {
                                 onApprove = campingViewModel::approveChanges,
                                 onReject = campingViewModel::rejectChanges,
                             ),
-                            voiceInputAvailable = true,
+                            voiceInputAvailable = false,
                             morning = MorningActions(
                                 onWakeUp = campingViewModel::wakeUp,
                                 onFinish = campingViewModel::finishSession,

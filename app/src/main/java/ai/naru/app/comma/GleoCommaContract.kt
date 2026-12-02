@@ -31,7 +31,12 @@ object GleoCommaContract {
                     numberIn(parameters, "temperatureDeltaCelsius", -5.0, 5.0, rejectZero = true) &&
                     numberIn(parameters, "screenBrightnessPercent", 0.0, 100.0) &&
                     numberIn(parameters, "ambientLightPercent", 0.0, 100.0) &&
-                    (parameters["restSound"] == null || parameters["restSound"] in SOUND_NAMES)
+                    (parameters["restSound"] == null || parameters["restSound"] in SOUND_NAMES) &&
+                    // 차박 모드 항목 (이슈 #79)
+                    (parameters["wakeTime"] == null || (parameters["wakeTime"] as? String)?.let(::parseWakeTime) != null) &&
+                    (parameters["wakeAtSunrise"] == null || parameters["wakeAtSunrise"] is Boolean) &&
+                    (parameters["campingTheme"] == null || parameters["campingTheme"] in CAMPING_THEMES) &&
+                    (parameters["soundOn"] == null || parameters["soundOn"] is Boolean)
             }
             ACTION_EXTEND_REST -> (parameters["minutes"] as? Number)?.toInt() in setOf(5, 10)
             ACTION_GET_STATUS -> true
@@ -84,7 +89,18 @@ object GleoCommaContract {
         "screenBrightnessPercent",
         "ambientLightPercent",
         "restSound",
+        "wakeTime",
+        "wakeAtSunrise",
+        "campingTheme",
+        "soundOn",
     )
+
+    /** 차박 테마 (PlaceType 이름과 같음) */
+    val CAMPING_THEMES = setOf("BEACH", "FOREST", "LAKE")
+
+    /** "HH:mm" → 시각. 형식이 틀리면 null */
+    fun parseWakeTime(raw: String): java.time.LocalTime? =
+        runCatching { java.time.LocalTime.parse(raw.trim(), java.time.format.DateTimeFormatter.ofPattern("H:mm")) }.getOrNull()
     private val SOUND_NAMES = RestSound.entries.mapTo(mutableSetOf()) { it.name }
 
     private fun settingsChanges(parameters: Map<String, Any?>): List<CommaProposedChange> = buildList {

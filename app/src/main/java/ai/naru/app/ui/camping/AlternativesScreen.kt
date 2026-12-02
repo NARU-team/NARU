@@ -82,7 +82,7 @@ internal fun AlternativesContent(
                 }
                 Text(text = title, style = MaterialTheme.typography.headlineMedium, color = colors.text)
                 Text(
-                    text = if (state.places.isEmpty() && !state.loading) "$reason 근처 등록 야영장 정보를 불러오지 못했어요." else "$reason 가까운 등록 야영장을 골랐어요.",
+                    text = if (state.places.isEmpty() && !state.loading) "$reason 근처 등록 야영장 정보를 불러오지 못했어요." else if (Alternatives.minDistanceKm(arrival.assessment) > 0) "$reason 같은 예보 범위(2.5km) 밖에서 가까운 등록 야영장을 골랐어요." else "$reason 가까운 등록 야영장을 골랐어요.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textTertiary,
                 )

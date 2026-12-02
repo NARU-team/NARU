@@ -26,6 +26,15 @@ class AlternativesTest {
     }
 
     @Test
+    fun `강풍이 이유면 바람 약한 순, 모르는 곳은 약한 곳 뒤 강한 곳 앞`() {
+        val pool = listOf(place("near", 3.0), place("calm", 9.0), place("windy", 4.0), place("unknown", 5.0), place("breeze", 7.0))
+        fun w(ms: Float, strong: Boolean) = NightWeather(5f, Precipitation.NONE, strongWind = strong, maxWindMs = ms)
+        val weather = mapOf("near" to w(9f, false), "calm" to w(3f, false), "windy" to w(15f, true), "unknown" to null, "breeze" to w(5f, false))
+        assertEquals(listOf("calm", "breeze", "near"), Alternatives.rank(pool, weather, byWind = true).map { it.id })
+        assertEquals(listOf("near", "windy", "unknown"), Alternatives.rank(pool, weather, byWind = false).map { it.id })
+    }
+
+    @Test
     fun `소요 시간 근사 - 4_2km는 9분, 아주 가까워도 1분`() {
         assertEquals(9, Alternatives.driveMinutes(4.2))
         assertEquals(1, Alternatives.driveMinutes(0.0))

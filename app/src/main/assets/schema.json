@@ -1,6 +1,7 @@
 {
   "packageName": "ai.naru.app",
   "appDescription": "An in-vehicle rest app for short parked naps (comma mode) and overnight car camping (camping mode). It proposes settings and always waits for the user's approval in the app before changing anything.",
+  "invokeWord": "나루",
   "version": "0.1.0",
   "actionCalls": [
     {

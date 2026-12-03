@@ -26,11 +26,12 @@ class RestDatabaseMigrationInstrumentedTest {
         databaseName?.let(context::deleteDatabase)
     }
 
-    @Test fun migrateV1ToV6() = verifyMigrationFrom(1)
-    @Test fun migrateV2ToV6() = verifyMigrationFrom(2)
-    @Test fun migrateV3ToV6() = verifyMigrationFrom(3)
-    @Test fun migrateV4ToV6() = verifyMigrationFrom(4)
-    @Test fun migrateV5ToV6() = verifyMigrationFrom(5)
+    @Test fun migrateV1ToV7() = verifyMigrationFrom(1)
+    @Test fun migrateV2ToV7() = verifyMigrationFrom(2)
+    @Test fun migrateV3ToV7() = verifyMigrationFrom(3)
+    @Test fun migrateV4ToV7() = verifyMigrationFrom(4)
+    @Test fun migrateV5ToV7() = verifyMigrationFrom(5)
+    @Test fun migrateV6ToV7() = verifyMigrationFrom(6)
 
     private fun verifyMigrationFrom(startVersion: Int) {
         val name = "comma-migration-$startVersion.db"
@@ -66,6 +67,10 @@ class RestDatabaseMigrationInstrumentedTest {
         } else {
             assertNull(database.restDao().activeSession)
         }
+
+        // 버전 7: 차박 테이블이 비어 있는 채로 생기고 바로 쓸 수 있다 (이슈 #103). Room이 열 때 스키마 일치도 검사한다
+        assertEquals(0, database.campingDao().records().size)
+        assertNull(database.campingDao().activeSession)
 
         val duplicate = RestRecordEntity().apply {
             id = record.id
@@ -160,6 +165,7 @@ class RestDatabaseMigrationInstrumentedTest {
             RestDatabase.MIGRATION_3_4,
             RestDatabase.MIGRATION_4_5,
             RestDatabase.MIGRATION_5_6,
+            RestDatabase.MIGRATION_6_7,
         )
     }
 }

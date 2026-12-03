@@ -32,6 +32,10 @@ data class SessionRecord(
     val predictedHighPercent: Int? = null,
     /** 아침에 고른 온도 느낌. 다음 추천에 반영한다 */
     val feedback: TempFeedback? = null,
+    /** 장소 id·좌표 ("같은 장소 불러오기"용, 이슈 #103). 시연 지역·옛 기록은 좌표가 없을 수 있다 */
+    val siteId: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 ) {
     val nightHours: Double get() = Duration.between(nightStartedAt, nightEndedAt).toMinutes() / 60.0
 

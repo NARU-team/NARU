@@ -1,14 +1,23 @@
 package ai.naru.app.comma;
 
+import ai.naru.app.camping.record.ActiveCampingSessionEntity;
+import ai.naru.app.camping.record.CampingDao;
+import ai.naru.app.camping.record.CampingRecordEntity;
 import androidx.annotation.NonNull;
 import androidx.room.Database;
 import androidx.room.RoomDatabase;
 import androidx.room.migration.Migration;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 
-@Database(entities = {RestRecordEntity.class, ActiveRestSessionEntity.class}, version = 6, exportSchema = true)
+/**
+ * 앱 로컬 DB 하나에 모드별 테이블을 둔다: 쉼표(rest_records, active_rest_session),
+ * 차박(camping_records, active_camping_session — 버전 7, 이슈 #103). 이름은 스키마 기록 경로 때문에 그대로 둔다.
+ */
+@Database(entities = {RestRecordEntity.class, ActiveRestSessionEntity.class, CampingRecordEntity.class, ActiveCampingSessionEntity.class}, version = 7, exportSchema = true)
 public abstract class RestDatabase extends RoomDatabase {
     public abstract RestDao restDao();
+
+    public abstract CampingDao campingDao();
 
     public static final Migration MIGRATION_1_2 = new Migration(1, 2) {
         @Override
@@ -64,6 +73,16 @@ public abstract class RestDatabase extends RoomDatabase {
             database.execSQL("ALTER TABLE rest_records ADD COLUMN chargingDetectedDuringRest INTEGER DEFAULT NULL");
             database.execSQL("ALTER TABLE rest_records ADD COLUMN chargingObservationComplete INTEGER NOT NULL DEFAULT 0");
             database.execSQL("ALTER TABLE rest_records ADD COLUMN energyDataQuality TEXT NOT NULL DEFAULT 'UNKNOWN'");
+        }
+    };
+
+    public static final Migration MIGRATION_6_7 = new Migration(6, 7) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            database.execSQL("CREATE TABLE IF NOT EXISTS `camping_records` (`id` TEXT NOT NULL, `nightStartedAt` INTEGER NOT NULL, `nightEndedAt` INTEGER NOT NULL, `siteId` TEXT, `siteName` TEXT NOT NULL, `latitude` REAL, `longitude` REAL, `placeType` TEXT NOT NULL, `grade` TEXT, `minTempC` REAL, `targetTempC` REAL NOT NULL, `theme` TEXT NOT NULL, `nightStartBattery` INTEGER, `nightEndBattery` INTEGER, `endReason` TEXT NOT NULL, `predictedLowPercent` INTEGER, `predictedHighPercent` INTEGER, `feedback` TEXT, PRIMARY KEY(`id`))");
+            database.execSQL("CREATE INDEX IF NOT EXISTS `index_camping_records_nightStartedAt` ON `camping_records` (`nightStartedAt`)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS `index_camping_records_siteId` ON `camping_records` (`siteId`)");
+            database.execSQL("CREATE TABLE IF NOT EXISTS `active_camping_session` (`singletonKey` TEXT NOT NULL, `stage` TEXT NOT NULL, `siteId` TEXT NOT NULL, `siteName` TEXT NOT NULL, `placeType` TEXT NOT NULL, `permission` TEXT NOT NULL, `latitude` REAL, `longitude` REAL, `grade` TEXT, `minTempC` REAL, `sunrise` TEXT, `morningTempC` REAL, `morningSky` TEXT, `morningDayMaxC` REAL, `morningWindMs` REAL, `targetTempC` REAL NOT NULL, `wakeAt` TEXT NOT NULL, `wakeBasis` TEXT NOT NULL, `theme` TEXT NOT NULL, `themeMinutes` INTEGER NOT NULL, `vehicleTempMin` REAL, `vehicleTempMax` REAL, `forecastLowPercent` INTEGER, `forecastHighPercent` INTEGER, `nightStartedAt` INTEGER NOT NULL, `wakeDateTime` INTEGER NOT NULL, `nightStartBattery` INTEGER, `soundOn` INTEGER NOT NULL, `themeOn` INTEGER NOT NULL, `lightOn` INTEGER NOT NULL, `themeEndsAt` INTEGER, `nightEndedAt` INTEGER, `nightEndBattery` INTEGER, `morningReason` TEXT, `feedback` TEXT, `restoreStarted` INTEGER NOT NULL, `backupTargetTempC` REAL, `backupHvacPowerOn` INTEGER, `backupAmbientOn` INTEGER, `backupAmbientBrightness` INTEGER, `backupAmbientColor` INTEGER, `savedAt` INTEGER NOT NULL, PRIMARY KEY(`singletonKey`))");
         }
     };
 }

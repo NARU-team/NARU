@@ -257,7 +257,7 @@ Pleos Connect 환경의 대화면 UI와 차량 상태 정보, 차량 제어 기�
 | SpeechToText | 음성 기반 온도·기상 시각·테마 변경 요청 |
 | AAOS GEAR_SELECTION | 주차 상태 확인 및 주행 전환 시 휴식 종료 |
 | Android Audio API | 자연음 및 기상 알람 재생 |
-| Android Room | 휴식 기록과 로컬 상태 저장 |
+| Android Room | 두 모드의 휴식 기록, 온도 피드백, 진행 중 세션(차량 원래 설정 백업) 저장 |
 
 
 ### 4.2 Gleo AI 연동 방향
@@ -327,8 +327,10 @@ AI는 사용자 의도를 해석하고 추천·설명을 제공하는 역할을 
    HVAC / Light       Room          날씨 / 물때
    EvBattery          타이머        장소 정보
    FusedLocation      휴식 기록     생성형 AI
-   TTS / STT
+   TTS / STT          세션 백업
 ```
+
+로컬 데이터는 Room 데이터베이스 하나에 모드별 테이블로 저장합니다. 밤·휴식 중에는 진행 상태와 차량의 원래 설정을 함께 저장해, 앱이 다시 켜져도 세션을 이어 가고 원래 설정으로 되돌릴 수 있습니다.
 
 외부 정보와 AI 기능은 중계 서버를 통해 접근하도록 설계해 API 키 관리와 서비스 로직을 분리합니다.
 
@@ -344,7 +346,7 @@ AI는 사용자 의도를 해석하고 추천·설명을 제공하는 역할을 
 | UI | Jetpack Compose |
 | 개발 환경 | Android Studio, Gradle |
 | 차량 플랫폼 | Android Automotive, Pleos Connect 연동 목표 |
-| 로컬 저장 | Room Database |
+| 로컬 저장 | Room Database 하나에 모드별 테이블 (쉼표: `rest_records`·`active_rest_session`, 차박: `camping_records`·`active_camping_session`) |
 | 상태 관리 | ViewModel 기반 UI 상태 관리 |
 | 타이머 | Android SystemClock.elapsedRealtime |
 | 테스트 | JUnit 기반 단위 테스트, Android UI 테스트 빌드 |

@@ -77,7 +77,7 @@ data class MorningScreenActions(
 private val hhmm: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
- * 피그마 v3 "기상 알람"(이슈 #41 → #99) → "아침 브리핑".
+ * 피그마 v3 "기상 알람"(이슈 #41 → #99) → "밤사이 기록"(#101).
  * 설정 복구를 시작하기 전(알람을 끄기 전)에는 기상 화면, 그 뒤로는 아침 브리핑.
  */
 @Composable
@@ -86,7 +86,7 @@ fun MorningScreen(state: CampingUiState, actions: MorningScreenActions, modifier
         Column(modifier = Modifier.fillMaxSize().padding(NaruSpacing.panel), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val woke = state.restore != null || state.restoring
             // 피그마 헤더(차박 중과 같은 모양). 알람을 끄기 전에는 돌아갈 앞 단계가 없어 뒤로 버튼은 두지 않는다
-            NaruStepHeader(title = if (woke) "아침 브리핑" else "기상")
+            NaruStepHeader(title = if (woke) "밤사이 기록" else "기상")
             if (woke) Briefing(state, actions, Modifier.weight(1f)) else Wake(state, actions, Modifier.weight(1f))
         }
     }
@@ -177,23 +177,23 @@ private fun Briefing(state: CampingUiState, actions: MorningScreenActions, modif
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // 배너
         Row(
-            modifier = Modifier.fillMaxWidth().naruShadow(NaruShapes.card).clip(NaruShapes.card).background(colors.morningBrush).padding(horizontal = 24.dp, vertical = 18.dp),
+            // 피그마 hero (1588 × 240px): 여백 22, 제목 32/40 Bold, 머문 시간 16, 오른쪽 흰 원 80 + 해 뜨는 아이콘 48
+            modifier = Modifier.fillMaxWidth().height(120.dp).naruShadow(NaruShapes.card).clip(NaruShapes.card).background(colors.morningBrush).padding(horizontal = 22.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = if (batteryLow) "배터리가 하한에 닿아 일찍 깨웠어요" else "좋은 아침이에요",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = HeroTitleStyle,
                     color = colors.text,
                 )
-                Text(
-                    text = listOfNotNull(MorningPresenter.sunriseSentence(now.toLocalTime(), state.bedtime?.sunrise), MorningPresenter.staySentence(state.nightStartedAt, state.nightEndedAt ?: now)).joinToString(" "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                )
+                // 일출은 아침 날씨 카드에 있어 머문 시간만 (피그마)
+                MorningPresenter.staySentence(state.nightStartedAt, state.nightEndedAt ?: now)?.let {
+                    Text(text = it, style = HeroSubStyle, color = colors.textSecondary)
+                }
             }
-            Box(modifier = Modifier.size(64.dp).clip(NaruShapes.pill).background(Color.White), contentAlignment = Alignment.Center) {
-                Icon(NaruIcons.Sunrise, contentDescription = null, tint = Color(0xFFB4612A), modifier = Modifier.size(34.dp))
+            Box(modifier = Modifier.size(80.dp).clip(NaruShapes.pill).background(Color.White), contentAlignment = Alignment.Center) {
+                Icon(NaruIcons.Sunrise, contentDescription = null, tint = Color(0xFFB4612A), modifier = Modifier.size(48.dp))
             }
         }
         state.narration?.takeIf { it.moment == NarrationMoment.MORNING }?.let { n ->
@@ -205,16 +205,16 @@ private fun Briefing(state: CampingUiState, actions: MorningScreenActions, modif
         state.restore?.takeIf { it.needsManualCheck }?.let {
             Text(text = "일부 차량 설정은 원래대로 되돌렸는지 확인하지 못했어요. 차량에서 직접 확인해 주세요.", style = MaterialTheme.typography.bodyMedium, color = colors.warningIcon)
         }
-        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(NaruSpacing.gap)) {
+        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CabinCard(summary, state.bedtime?.settings?.targetTempC, state.arrival?.conditions?.weather?.minTempC, Modifier.weight(1f).fillMaxHeight())
             BatteryCard(state, Modifier.weight(1f).fillMaxHeight())
-            WeatherCard(MorningPresenter.weatherValue(weather), MorningPresenter.weatherDetail(weather), Modifier.weight(1f).fillMaxHeight())
+            WeatherCard(MorningPresenter.weatherValue(weather), MorningPresenter.weatherDetail(weather, state.bedtime?.sunrise), Modifier.weight(1f).fillMaxHeight())
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(text = "온도는 어땠나요?", style = MaterialTheme.typography.titleMedium, color = colors.text)
-            FeedbackSegments(state.feedback, actions.onFeedback, Modifier.width(380.dp))
+            Text(text = "온도는 어땠나요?", style = FeedbackQuestionStyle, color = colors.text)
+            FeedbackSegments(state.feedback, actions.onFeedback, Modifier.width(390.dp))
             Spacer(Modifier.weight(1f))
-            NaruPrimaryButton(text = if (state.restoring) "설정을 되돌리는 중" else "차박 종료", onClick = actions.onFinish, enabled = state.restore != null)
+            NaruPrimaryButton(text = if (state.restoring) "설정을 되돌리는 중" else "차박 끝내기", onClick = actions.onFinish, enabled = state.restore != null)
         }
     }
 }
@@ -223,26 +223,26 @@ private fun Briefing(state: CampingUiState, actions: MorningScreenActions, modif
 @Composable
 private fun CabinCard(summary: NightTempSummary, targetC: Float?, forecastMinC: Float?, modifier: Modifier) {
     val colors = NaruTheme.colors
-    NaruCard(modifier = modifier) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    NaruCard(modifier = modifier, contentPadding = PaddingValues(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CardTitle(NaruIcons.Thermometer, "밤새 실내 온도")
             val range = MorningPresenter.cabinRange(summary.cabinRange)
-            Text(text = range ?: "기록이 부족해요", style = if (range != null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleMedium, color = colors.text)
+            Text(text = range ?: "기록이 부족해요", style = if (range != null) BriefValueStyle else BriefDetailStyle, color = colors.text)
             if (range != null) {
-                TempChart(summary, targetC, Modifier.fillMaxWidth().height(70.dp))
+                TempChart(summary, targetC, Modifier.fillMaxWidth().height(60.dp))
                 Row {
-                    Text(text = summary.cabinSamples.first().at.format(hhmm), style = MaterialTheme.typography.labelMedium, color = colors.textTertiary)
+                    Text(text = summary.cabinSamples.first().at.format(hhmm), style = BriefSmallStyle, color = colors.textTertiary)
                     Spacer(Modifier.weight(1f))
-                    targetC?.let { Text(text = "목표 ${it.formatTemp()}°C", style = MaterialTheme.typography.labelMedium, color = colors.textTertiary) }
+                    targetC?.let { Text(text = "목표 ${it.formatTemp()}°C", style = BriefSmallStyle, color = colors.textTertiary) }
                     Spacer(Modifier.weight(1f))
-                    Text(text = summary.cabinSamples.last().at.format(hhmm), style = MaterialTheme.typography.labelMedium, color = colors.textTertiary)
+                    Text(text = summary.cabinSamples.last().at.format(hhmm), style = BriefSmallStyle, color = colors.textTertiary)
                 }
             } else {
-                Text(text = "밤 동안 10분마다 온도를 기록해요", style = MaterialTheme.typography.bodyMedium, color = colors.textTertiary)
+                Text(text = "밤 동안 10분마다 온도를 기록해요", style = BriefSmallStyle, color = colors.textTertiary)
             }
             Spacer(Modifier.weight(1f))
             MorningPresenter.outsideLine(summary.outsideMinC, forecastMinC)?.let {
-                Text(text = it, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                Text(text = it, style = BriefDetailStyle, color = colors.textSecondary)
             }
         }
     }
@@ -275,20 +275,21 @@ private fun BatteryCard(state: CampingUiState, modifier: Modifier) {
     val colors = NaruTheme.colors
     val now = state.batteryPercent
     val forecast = state.bedtime?.forecast
-    NaruCard(modifier = modifier) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    NaruCard(modifier = modifier, contentPadding = PaddingValues(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CardTitle(NaruIcons.Battery, "배터리")
-            Text(text = now?.let { "$it%" } ?: "알 수 없음", style = MaterialTheme.typography.headlineLarge, color = colors.text)
+            Text(text = now?.let { "$it%" } ?: "알 수 없음", style = BriefValueStyle, color = colors.text)
             now?.let {
                 Box(modifier = Modifier.fillMaxWidth().height(10.dp).clip(NaruShapes.pill).background(colors.track)) {
                     Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(it / 100f).clip(NaruShapes.pill).background(if (it <= NightThresholds.BATTERY_LIMIT_PERCENT) colors.warningIcon else colors.accent))
                 }
             }
-            MorningPresenter.batteryDetail(now, state.nightStartBattery, forecast?.lowPercent, forecast?.highPercent)?.let {
-                Text(text = it, style = MaterialTheme.typography.labelMedium, color = colors.textTertiary)
+            // 피그마: 왼쪽 "밤새 11% 썼어요", 오른쪽 "예상 58~63% 안이에요"
+            Row {
+                MorningPresenter.batteryUsed(now, state.nightStartBattery)?.let { Text(text = it, style = BriefSmallStyle, color = colors.textTertiary) }
+                Spacer(Modifier.weight(1f))
+                MorningPresenter.batteryVsForecast(now, forecast?.lowPercent, forecast?.highPercent)?.let { Text(text = it, style = BriefSmallStyle, color = colors.textTertiary) }
             }
-            Spacer(Modifier.weight(1f))
-            Text(text = "이번 기록은 다음 예상에 반영돼요", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
         }
     }
 }
@@ -296,14 +297,13 @@ private fun BatteryCard(state: CampingUiState, modifier: Modifier) {
 @Composable
 private fun WeatherCard(value: String?, detail: String?, modifier: Modifier) {
     val colors = NaruTheme.colors
-    NaruCard(modifier = modifier) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardTitle(NaruIcons.Sunny, "아침 날씨")
-            Text(text = value ?: "불러오지 못했어요", style = if (value != null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleMedium, color = colors.text)
+    NaruCard(modifier = modifier, contentPadding = PaddingValues(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            CardTitle(NaruIcons.Sunrise, "아침 날씨")
+            Text(text = value ?: "불러오지 못했어요", style = if (value != null) BriefValueStyle else BriefDetailStyle, color = colors.text)
             Spacer(Modifier.weight(1f))
-            detail?.let { Text(text = it, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary) }
-            HorizontalDivider(color = colors.segment)
-            Text(text = "기상청 단기예보", style = MaterialTheme.typography.labelMedium, color = colors.textTertiary)
+            detail?.let { Text(text = it, style = BriefDetailStyle, color = colors.textSecondary) }
+            Text(text = "기상청 단기예보", style = BriefSmallStyle, color = colors.textTertiary)
         }
     }
 }
@@ -317,10 +317,10 @@ private fun FeedbackSegments(selected: TempFeedback?, onSelect: (TempFeedback) -
             val isSelected = feedback == selected
             Box(
                 modifier = Modifier.weight(1f).clip(NaruShapes.button).background(if (isSelected) colors.card else Color.Transparent)
-                    .clickable { onSelect(feedback) }.padding(vertical = 10.dp),
+                    .clickable { onSelect(feedback) }.padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(text = label, style = MaterialTheme.typography.titleMedium, color = if (isSelected) colors.text else colors.textSecondary)
+                Text(text = label, style = FeedbackQuestionStyle.copy(fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal), color = if (isSelected) colors.text else colors.textSecondary)
             }
         }
     }
@@ -330,7 +330,7 @@ private fun FeedbackSegments(selected: TempFeedback?, onSelect: (TempFeedback) -
 private fun CardTitle(icon: ImageVector, title: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         NaruIconCircle(icon)
-        Text(text = title, style = MaterialTheme.typography.titleMedium, color = NaruTheme.colors.text)
+        Text(text = title, style = BriefTitleStyle, color = NaruTheme.colors.text)
     }
 }
 
@@ -367,3 +367,24 @@ private val InfoLabelStyle = TextStyle(fontFamily = Pretendard, fontSize = 12.sp
 
 /** 상태 카드 값 40/52px SemiBold */
 private val InfoValueStyle = TextStyle(fontFamily = Pretendard, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
+
+/** "좋은 아침이에요" 64/80px Bold */
+private val HeroTitleStyle = TextStyle(fontFamily = Pretendard, fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold)
+
+/** "7시간 40분 머물렀어요" 30/36px */
+private val HeroSubStyle = TextStyle(fontFamily = Pretendard, fontSize = 16.sp, lineHeight = 18.sp)
+
+/** 카드 이름 30/36px Medium */
+private val BriefTitleStyle = TextStyle(fontFamily = Pretendard, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+
+/** 카드 큰 값 "20~22°C" 56/72px Bold → 한 단계 작게 */
+private val BriefValueStyle = TextStyle(fontFamily = Pretendard, fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+
+/** 카드 아래 줄 28/28px */
+private val BriefDetailStyle = TextStyle(fontFamily = Pretendard, fontSize = 14.sp, lineHeight = 16.sp)
+
+/** 그래프 시각·배터리 설명·출처 20/24px */
+private val BriefSmallStyle = TextStyle(fontFamily = Pretendard, fontSize = 11.sp, lineHeight = 13.sp)
+
+/** "온도는 어땠나요?" 30/36px */
+private val FeedbackQuestionStyle = TextStyle(fontFamily = Pretendard, fontSize = 15.sp, lineHeight = 18.sp)

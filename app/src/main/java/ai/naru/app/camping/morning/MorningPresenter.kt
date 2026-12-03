@@ -41,23 +41,20 @@ object MorningPresenter {
         return "${duration(Duration.between(nightStartedAt, now).coerceAtLeast(Duration.ZERO))} 머물렀어요"
     }
 
-    /**
-     * 배터리 카드 아래 줄: "밤새 11% 사용, 예상 58~63% 안"
-     * 예상 범위가 없으면 사용량만, 시작 잔량을 모르면 null.
-     */
-    fun batteryDetail(now: Int?, atNightStart: Int?, predictedLow: Int?, predictedHigh: Int?): String? {
+    /** 배터리 카드 아래 왼쪽 (피그마 v3 "밤사이 기록"): "밤새 11% 썼어요". 시작 잔량을 모르면 null */
+    fun batteryUsed(now: Int?, atNightStart: Int?): String? {
         if (now == null || atNightStart == null) return null
-        val used = (atNightStart - now).coerceAtLeast(0)
-        val prediction = if (predictedLow != null && predictedHigh != null) {
-            when {
-                now < predictedLow -> ", 예상(${predictedLow}~${predictedHigh}%)보다 많이 썼어요"
-                now > predictedHigh -> ", 예상(${predictedLow}~${predictedHigh}%)보다 적게 썼어요"
-                else -> ", 예상 ${predictedLow}~${predictedHigh}% 안"
-            }
-        } else {
-            ""
+        return "밤새 ${(atNightStart - now).coerceAtLeast(0)}% 썼어요"
+    }
+
+    /** 배터리 카드 아래 오른쪽: 예상 범위와 비교. 예상이 없으면 null */
+    fun batteryVsForecast(now: Int?, predictedLow: Int?, predictedHigh: Int?): String? {
+        if (now == null || predictedLow == null || predictedHigh == null) return null
+        return when {
+            now < predictedLow -> "예상(${predictedLow}~${predictedHigh}%)보다 많이 썼어요"
+            now > predictedHigh -> "예상(${predictedLow}~${predictedHigh}%)보다 적게 썼어요"
+            else -> "예상 ${predictedLow}~${predictedHigh}% 안이에요"
         }
-        return "밤새 ${used}% 사용$prediction"
     }
 
     /** "20~22°C" (실내 기록이 부족하면 null) */
@@ -66,20 +63,19 @@ object MorningPresenter {
 
     /** 실외 최저: 밤사이 기록이 있으면 실측, 없으면 예보 최저 */
     fun outsideLine(sampledMinC: Float?, forecastMinC: Float?): String? = when {
-        sampledMinC != null -> "실외는 ${sampledMinC.formatTemp()}°C까지 내려갔어요"
-        forecastMinC != null -> "예보 최저는 ${forecastMinC.formatTemp()}°C였어요"
+        sampledMinC != null -> "실외 최저 ${sampledMinC.formatTemp()}°C"
+        forecastMinC != null -> "예보 최저 ${forecastMinC.formatTemp()}°C"
         else -> null
     }
 
     /** "4°C 맑음" */
     fun weatherValue(weather: MorningWeather?): String? = weather?.let { "${it.tempC.formatTemp()}°C ${it.sky.label()}" }
 
-    /** "낮 최고 13°C, 바람 2m/s" */
-    fun weatherDetail(weather: MorningWeather?): String? {
-        weather ?: return null
+    /** 아침 날씨 카드 아래 줄 (피그마 v3): "일출 07:02, 낮 최고 13°C" */
+    fun weatherDetail(weather: MorningWeather?, sunrise: LocalTime? = null): String? {
         val parts = listOfNotNull(
-            weather.dayMaxTempC?.let { "낮 최고 ${it.formatTemp()}°C" },
-            weather.windMs?.let { "바람 ${it.formatTemp()}m/s" },
+            sunrise?.let { "일출 ${it.format(hhmm)}" },
+            weather?.dayMaxTempC?.let { "낮 최고 ${it.formatTemp()}°C" },
         )
         return parts.takeIf { it.isNotEmpty() }?.joinToString(", ")
     }

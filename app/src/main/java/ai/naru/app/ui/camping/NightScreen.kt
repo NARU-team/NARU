@@ -372,7 +372,9 @@ private fun TempStepButton(icon: ImageVector, description: String, enabled: Bool
 @Composable
 private fun ThemeSideCard(state: CampingUiState, actions: NightScreenActions, modifier: Modifier) {
     val colors = NaruTheme.colors
-    val now by produceState(LocalDateTime.now()) {
+    // 종료 시각이 바뀌면(다시 켜기) 지금 시각을 바로 다시 읽는다. 15초 전 시각으로 계산하면 "61분"으로 올림된다 (이슈 #105)
+    val now by produceState(LocalDateTime.now(), state.themeEndsAt) {
+        value = LocalDateTime.now()
         while (true) {
             delay(15_000)
             value = LocalDateTime.now()

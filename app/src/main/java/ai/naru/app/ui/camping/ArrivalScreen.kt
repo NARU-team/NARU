@@ -1,5 +1,6 @@
 package ai.naru.app.ui.camping
 
+import androidx.annotation.DrawableRes
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -290,11 +291,13 @@ private fun ArrivalChoiceCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     loading: Boolean = false,
+    /** 장소 사진. 없으면 장소 유형 그림 */
+    @DrawableRes photo: Int? = null,
 ) {
     val colors = NaruTheme.colors
     NaruCard(modifier = modifier.fillMaxHeight(), onClick = onClick, contentPadding = PaddingValues(0.dp)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            PlaceArt(type)
+            PlaceArt(type, photo = photo)
             Column(modifier = Modifier.weight(1f).padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(text = label, style = ChoiceLabelStyle, color = colors.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // 장소 이름은 줄이지 않는다. 최소 두 줄 자리를 잡아 짧은 이름도 같은 높이, 더 길면 그대로 다 보인다
@@ -320,8 +323,12 @@ private fun ArrivalChoiceCard(
  * 그대로 쓴다 (유저가 카드째 내보낸 PNG에서 그림 부분만 잘라 냄). 카드 모서리는 [NaruCard]가 둥글게 자른다.
  */
 @Composable
-internal fun PlaceArt(type: PlaceType, modifier: Modifier = Modifier.fillMaxWidth().height(PLACE_ART_HEIGHT)) {
-    val art = when (type) {
+internal fun PlaceArt(
+    type: PlaceType,
+    modifier: Modifier = Modifier.fillMaxWidth().height(PLACE_ART_HEIGHT),
+    @DrawableRes photo: Int? = null,
+) {
+    val art = photo ?: when (type) {
         PlaceType.BEACH -> R.drawable.place_art_beach
         PlaceType.FOREST -> R.drawable.place_art_forest
         PlaceType.LAKE -> R.drawable.place_art_lake
@@ -421,6 +428,7 @@ private fun NearbyPicker(
                     onClick = { if (loadingPlace == null) actions.onChoosePlace(place) },
                     loading = loadingPlace == place,
                     modifier = Modifier.weight(1f),
+                    photo = DemoPlacePhotos.of(place.id),
                 )
             }
         }
@@ -429,6 +437,21 @@ private fun NearbyPicker(
             NaruSecondaryButton(text = "지금 이 자리", onClick = onStayHere)
         }
     }
+}
+
+/**
+ * 시연 위치(몽산포) 근처 야영장의 실제 사진 (이슈 #107, 유저 제공). 고캠핑 contentId로 찾는다.
+ * 사진이 없는 장소는 장소 유형 그림을 쓴다. 3번 사진 출처: 한국관광공사
+ */
+internal object DemoPlacePhotos {
+    private val PHOTOS = mapOf(
+        "6984" to R.drawable.place_photo_6984, // 몽산포자동차야영장
+        "101581" to R.drawable.place_photo_101581, // 몽산포해변캠핑장
+        "1095" to R.drawable.place_photo_1095, // 몽산포 홀리데이파크
+    )
+
+    @DrawableRes
+    fun of(placeId: String): Int? = PHOTOS[placeId]
 }
 
 /** 근처 야영장 알약: 인허가 등록(파랑) > 자동차야영장(파랑) > 확인 필요(회색). 등록 사실만 말한다 (AGENTS 5장) */

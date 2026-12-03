@@ -22,7 +22,6 @@ import ai.naru.app.ui.theme.NaruIcons
 import ai.naru.app.ui.theme.NaruShapes
 import ai.naru.app.ui.theme.NaruSpacing
 import ai.naru.app.ui.theme.NaruTheme
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,10 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,8 +59,6 @@ import ai.naru.app.ui.theme.Pretendard
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
@@ -229,18 +223,19 @@ private fun NightCard(wakeAt: LocalDateTime?, sunrise: String?, theme: PlaceType
         }
     }
     Box(modifier = modifier.naruShadow(NaruShapes.card).clip(NaruShapes.card)) {
-        if (theme == PlaceType.BEACH) {
-            // 해변은 피그마 night_art 그림을 그대로 쓴다 (켜짐 / 테마 끈 뒤 두 장, 유저가 내보냄)
-            Image(
-                painter = painterResource(if (themeOn) R.drawable.night_art_beach else R.drawable.night_art_beach_off),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            // 숲·호수는 피그마 그림이 없어 같은 색으로 그린다
-            NightArt(theme, themeOn, Modifier.fillMaxSize())
+        // 피그마 night_art 그림 (켜짐 / 테마 끈 뒤). 해변은 둘 다 피그마에서 내보냈고,
+        // 숲·호수(이슈 #109)는 켜짐만 받아 "테마 끈 뒤"는 해변 두 장의 밝기·채도 차이로 만들었다
+        val art = when (theme) {
+            PlaceType.BEACH -> if (themeOn) R.drawable.night_art_beach else R.drawable.night_art_beach_off
+            PlaceType.FOREST -> if (themeOn) R.drawable.night_art_forest else R.drawable.night_art_forest_off
+            PlaceType.LAKE -> if (themeOn) R.drawable.night_art_lake else R.drawable.night_art_lake_off
         }
+        Image(
+            painter = painterResource(art),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
         Column(modifier = Modifier.padding(36.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(text = "기상 알람", style = NightLabelStyle, color = Color.White.copy(alpha = if (themeOn) 0.8f else 0.6f))
             Text(text = wakeAt?.format(hhmm) ?: "--:--", style = NightTimeStyle, color = Color.White.copy(alpha = if (themeOn) 1f else 0.7f))
@@ -255,70 +250,6 @@ private fun NightCard(wakeAt: LocalDateTime?, sunrise: String?, theme: PlaceType
                     color = Color.White.copy(alpha = if (themeOn) 0.85f else 0.6f),
                 )
             }
-        }
-    }
-}
-
-/** 숲·호수 밤 그림. 색은 피그마 해변 그림에서 뽑았다 */
-@Composable
-private fun NightArt(theme: PlaceType, themeOn: Boolean, modifier: Modifier) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val horizon = h * HORIZON
-        // 하늘: 남색 → 보라 → 수평선 분홍
-        drawRect(Brush.verticalGradient(0f to SKY_TOP, 0.6f to SKY_MID, 0.88f to SKY_LOW, 1f to SKY_HORIZON, startY = 0f, endY = horizon), size = Size(w, horizon))
-        for ((fx, fy) in STARS) drawCircle(Color.White.copy(alpha = 0.7f), radius = 2.5f, center = Offset(w * fx, h * fy))
-        // 달무리 + 달
-        val moonCenter = Offset(w * 0.766f, h * 0.2f)
-        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent), center = moonCenter, radius = w * 0.2f), radius = w * 0.2f, center = moonCenter)
-        drawCircle(MOON, radius = w * 0.063f, center = moonCenter)
-        // 수평선 근처 분홍 구름
-        drawOval(CLOUD, topLeft = Offset(w * 0.06f, horizon - h * 0.07f), size = Size(w * 0.2f, h * 0.035f))
-        drawOval(CLOUD.copy(alpha = 0.35f), topLeft = Offset(w * 0.25f, horizon - h * 0.11f), size = Size(w * 0.14f, h * 0.025f))
-        when (theme) {
-            PlaceType.FOREST -> {
-                // 언덕 두 겹 + 나무 그림자
-                drawRect(HILL_FAR, topLeft = Offset(0f, horizon), size = Size(w, h - horizon))
-                drawOval(HILL_NEAR, topLeft = Offset(-w * 0.2f, horizon + h * 0.1f), size = Size(w * 0.9f, h * 0.5f))
-                drawOval(HILL_NEAR, topLeft = Offset(w * 0.4f, horizon + h * 0.16f), size = Size(w * 0.9f, h * 0.5f))
-                for ((cx, top) in TREES) {
-                    val tw = w * 0.07f
-                    val base = horizon + h * 0.2f
-                    drawPath(
-                        Path().apply {
-                            moveTo(w * cx, h * top)
-                            lineTo(w * cx - tw / 2, base)
-                            lineTo(w * cx + tw / 2, base)
-                            close()
-                        },
-                        TREE,
-                    )
-                }
-            }
-            else -> {
-                drawRect(Brush.verticalGradient(listOf(SEA_TOP, SEA_BOTTOM), startY = horizon, endY = h), topLeft = Offset(0f, horizon), size = Size(w, h - horizon))
-                for (row in if (theme == PlaceType.BEACH) listOf(0.66f, 0.79f) else listOf(0.7f)) {
-                    val y = h * row
-                    val waves = 6
-                    val step = w / waves
-                    val path = Path().apply {
-                        moveTo(0f, y)
-                        for (k in 0 until waves) {
-                            relativeQuadraticTo(step / 4, -h * 0.025f, step / 2, 0f)
-                            relativeQuadraticTo(step / 4, h * 0.025f, step / 2, 0f)
-                        }
-                    }
-                    drawPath(path, WAVE, style = Stroke(width = 2.dp.toPx()))
-                }
-                // 해변: 아래쪽 둥근 모래톱
-                if (theme == PlaceType.BEACH) drawOval(SAND, topLeft = Offset(-w * 0.25f, h * 0.87f), size = Size(w * 1.5f, h * 0.3f))
-            }
-        }
-        // 테마를 끄면 어둡게 덮고 달은 회색
-        if (!themeOn) {
-            drawRect(THEME_OFF_SHADE)
-            drawCircle(MOON_OFF, radius = w * 0.063f, center = moonCenter)
         }
     }
 }

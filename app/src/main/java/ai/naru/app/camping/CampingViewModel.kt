@@ -2,6 +2,7 @@ package ai.naru.app.camping
 
 import ai.naru.app.camping.night.NightThresholds
 import ai.naru.app.camping.arrival.ArrivalAssessment
+import ai.naru.app.camping.arrival.ArrivalGrade
 import ai.naru.app.camping.arrival.ArrivalRules
 import ai.naru.app.camping.arrival.Site
 import ai.naru.app.camping.arrival.SiteConditions
@@ -45,7 +46,10 @@ import ai.naru.app.camping.night.TempSample
 import ai.naru.app.camping.bedtime.FeedbackHint
 import ai.naru.app.camping.bedtime.FeedbackRules
 import ai.naru.app.camping.bedtime.TempFeedback
+import ai.naru.app.camping.record.ActiveCampingSession
+import ai.naru.app.camping.record.ActiveCampingSessionStore
 import ai.naru.app.camping.record.BatteryForecast
+import ai.naru.app.camping.record.InMemoryActiveCampingSessionStore
 import ai.naru.app.camping.record.InMemorySessionRecordStore
 import ai.naru.app.camping.record.MorningForecast
 import ai.naru.app.camping.record.SampleRecords
@@ -76,6 +80,8 @@ import ai.naru.app.location.LocationGateway
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -120,6 +126,8 @@ data class CampingUiState(
     val locating: Boolean = false,
     /** 도착 단계: 시연 지역이 아닌 현재 위치의 오늘 밤 정보. 장소 유형을 고르면 판정한다 */
     val hereConditions: SiteConditions? = null,
+    /** 도착 단계: [hereConditions]를 조회한 차량 위치 (기록의 장소 좌표, 이슈 #103) */
+    val hereLocation: LatLng? = null,
     /** 도착 단계: 현재 위치 근처의 실제 야영장 (이슈 #46). 비어 있으면 장소 유형만 묻는다 */
     val nearbyPlaces: List<NearbyPlace> = emptyList(),
     /** 도착 단계: 고른 근처 야영장의 오늘 밤 정보를 불러오는 중 */
@@ -249,6 +257,8 @@ data class ArrivalState(
     val fetchedAt: LocalDateTime? = null,
     /** 조회 실패 후 다시 시도를 썼는지 (한 번만) */
     val retried: Boolean = false,
+    /** 장소 좌표. 기록에 남겨 "같은 장소 불러오기"에 쓴다 (이슈 #103). 시연 지역은 null */
+    val location: LatLng? = null,
 )
 
 /**
@@ -278,6 +288,8 @@ class CampingViewModel(
     private val batteryAlertEnabled: () -> Boolean = { true },
     /** 디버그 시연: 기록이 없으면 취침 준비에 들어갈 때 시연 기록을 넣는다 (BuildConfig.DEMO_RECORDS, 이슈 #92) */
     private val seedDemoRecords: Boolean = false,
+    /** 진행 중(밤·아침) 세션 저장. 앱이 꺼졌다 켜지면 이어 간다 (이슈 #103) */
+    private val activeSessionStore: ActiveCampingSessionStore = InMemoryActiveCampingSessionStore(),
 ) : ViewModel() {
 
     private val nightPreparer = NightPreparer(vehicle)
@@ -340,6 +352,13 @@ class CampingViewModel(
             val records = recordStore.load()
             _state.update { it.copy(records = records) }
         }
+        viewModelScope.launch {
+            // 저장된 세션을 먼저 이어 간 뒤에 저장을 시작한다 (먼저 시작하면 대기 상태가 저장분을 지운다)
+            resumeActiveSession()
+            _state.map { it.toActiveSession() }.distinctUntilChanged().collect { session ->
+                if (session != null) activeSessionStore.save(session) else activeSessionStore.clear()
+            }
+        }
     }
 
     /** 홈 화면 칩용 실내·바깥 온도를 다시 읽는다 (앱 시작, 세션 종료 후 홈으로 돌아올 때). */
@@ -393,12 +412,12 @@ class CampingViewModel(
             val nearby = siteRepository.nearby(here).orEmpty()
             if (_state.value.stage != CampingStage.ARRIVAL_CHECK) return@launch
             when {
-                nearby.isNotEmpty() -> _state.update { it.copy(locating = false, hereConditions = located.conditions, nearbyPlaces = nearby) }
+                nearby.isNotEmpty() -> _state.update { it.copy(locating = false, hereConditions = located.conditions, hereLocation = here, nearbyPlaces = nearby) }
                 located.site != null -> {
                     _state.update { it.copy(locating = false) }
-                    showArrival(located.site, located.conditions, retried = false)
+                    showArrival(located.site, located.conditions, retried = false, location = here)
                 }
-                else -> _state.update { it.copy(locating = false, hereConditions = located.conditions, nearbyPlaces = emptyList()) }
+                else -> _state.update { it.copy(locating = false, hereConditions = located.conditions, hereLocation = here, nearbyPlaces = emptyList()) }
             }
         }
     }
@@ -414,7 +433,7 @@ class CampingViewModel(
             val located = siteRepository.conditionsAt(LatLng(place.lat, place.lon))
             if (_state.value.stage != CampingStage.ARRIVAL_CHECK || _state.value.loadingPlace != place) return@launch
             _state.update { it.copy(hereConditions = null, loadingPlace = null) }
-            showArrival(place.toSite(), located?.conditions ?: SiteConditions(weather = null, highTides = null), retried = false)
+            showArrival(place.toSite(), located?.conditions ?: SiteConditions(weather = null, highTides = null), retried = false, location = LatLng(place.lat, place.lon))
         }
     }
 
@@ -431,14 +450,15 @@ class CampingViewModel(
         val conditions = _state.value.hereConditions ?: return
         locateJob?.cancel()
         val site = Site(id = HERE_SITE_ID, name = "현재 위치", placeType = type, permission = CampingPermission.UNKNOWN, facilities = emptyList())
+        val here = _state.value.hereLocation
         _state.update { it.copy(hereConditions = null) }
-        showArrival(site, conditions, retried = false)
+        showArrival(site, conditions, retried = false, location = here)
     }
 
-    private fun showArrival(site: Site, rawConditions: SiteConditions, retried: Boolean) {
+    private fun showArrival(site: Site, rawConditions: SiteConditions, retried: Boolean, location: LatLng? = null) {
         val conditions = if (_state.value.forceStrongWind) rawConditions.withDemoStrongWind() else rawConditions
         val assessment = ArrivalRules.assess(site, conditions)
-        _state.update { it.copy(arrival = ArrivalState(site, conditions, assessment, fetchedAt = clock(), retried = retried), loadingSite = null) }
+        _state.update { it.copy(arrival = ArrivalState(site, conditions, assessment, fetchedAt = clock(), retried = retried, location = location), loadingSite = null) }
         narrate(NarrationScripts.arrival(site, conditions, assessment))
     }
 
@@ -498,7 +518,7 @@ class CampingViewModel(
                 val where = campPlace?.let { LatLng(it.lat, it.lon) } ?: location.lastKnown()
                 val located = where?.let { siteRepository.conditionsAt(it) }
                 if (_state.value.stage != CampingStage.ARRIVAL_CHECK) return@launch
-                showArrival(arrival.site, located?.conditions ?: arrival.conditions, retried = true)
+                showArrival(arrival.site, located?.conditions ?: arrival.conditions, retried = true, location = arrival.location ?: where)
             }
             return
         }
@@ -784,6 +804,9 @@ class CampingViewModel(
             predictedLowPercent = state.bedtime.forecast?.lowPercent,
             predictedHighPercent = state.bedtime.forecast?.highPercent,
             feedback = state.feedback,
+            siteId = arrival.site.id,
+            latitude = arrival.location?.lat,
+            longitude = arrival.location?.lon,
         )
         viewModelScope.launch {
             val records = recordStore.append(record)
@@ -886,6 +909,11 @@ class CampingViewModel(
             noteControl(ControlKind.LIGHT, lightResult)
         }
 
+        startNightLoop(wakeDateTime)
+    }
+
+    /** 밤 동안 온도 기록·테마 종료·기상 시각을 확인한다. 기상 시각이 이미 지났으면 바로 아침으로 넘어간다 */
+    private fun startNightLoop(wakeDateTime: LocalDateTime) {
         nightJob = viewModelScope.launch {
             // 앱이 켜져 있는 동안 기상 시각을 확인한다. TODO(미확정): Suspend 상태에서의 알람
             while (isActive) {
@@ -1251,6 +1279,121 @@ class CampingViewModel(
     private fun stopAlarm() {
         alarm.stop()
         updateMorning { it.copy(alarmRinging = false) }
+    }
+
+    // --- 진행 중 세션 저장·이어 가기 (이슈 #103) ---
+
+    /** 밤·아침이면 앱이 꺼져도 이어 갈 값을 만든다. 그 밖의 단계는 null (저장분을 지운다) */
+    private fun CampingUiState.toActiveSession(): ActiveCampingSession? {
+        if (stage != CampingStage.NIGHT && stage != CampingStage.MORNING) return null
+        val arrival = arrival ?: return null
+        val bedtime = bedtime ?: return null
+        val startedAt = nightStartedAt ?: return null
+        val wake = wakeDateTime ?: return null
+        return ActiveCampingSession(
+            stage = stage,
+            siteId = arrival.site.id,
+            siteName = arrival.site.name,
+            placeType = arrival.site.placeType,
+            permission = arrival.site.permission,
+            location = arrival.location,
+            grade = arrival.assessment.grade,
+            minTempC = arrival.conditions.weather?.minTempC,
+            sunrise = bedtime.sunrise,
+            morningWeather = arrival.conditions.morningWeather,
+            settings = bedtime.settings,
+            vehicleTempRange = bedtime.vehicleTempRange,
+            forecastLowPercent = bedtime.forecast?.lowPercent,
+            forecastHighPercent = bedtime.forecast?.highPercent,
+            nightStartedAt = startedAt,
+            wakeDateTime = wake,
+            nightStartBattery = nightStartBattery,
+            soundOn = soundOn,
+            themeOn = themeOn,
+            lightOn = lightOn,
+            themeEndsAt = themeEndsAt,
+            nightEndedAt = nightEndedAt,
+            nightEndBattery = nightEndBattery,
+            morningReason = morningReason,
+            feedback = feedback,
+            restoreStarted = restoring || restore != null,
+            backup = backup,
+        )
+    }
+
+    /**
+     * 앱이 밤·아침 중에 꺼졌다 켜졌으면 저장해 둔 단계로 이어 간다.
+     * - 밤: 테마 소리·조명을 다시 켜고 기상 시각 확인을 이어 간다. 기상 시각이 지났으면 바로 아침으로
+     * - 아침: 알람부터 다시. 이미 복구를 시작했으면 알람 없이 복구만 마친다
+     * - 지금 기어가 P가 아니면 저장된 백업으로 설정을 되돌리고 끝낸다
+     * 도착 판정 이유·밤사이 온도 그래프는 저장하지 않아 이어 간 세션에서는 비어 있다.
+     */
+    private suspend fun resumeActiveSession() {
+        val saved = activeSessionStore.load() ?: return
+        if (_state.value.stage != CampingStage.IDLE) return
+        if (!sessionOwnership.acquire(SessionOwner.CAMPING)) {
+            // TODO(미확정): 쉼표 모드가 먼저 켜진 경우. 저장분은 다음 대기 상태에서 지워진다
+            logWarning("쉼표 모드가 진행 중이라 차박 세션을 이어 가지 못함")
+            return
+        }
+        val site = Site(id = saved.siteId, name = saved.siteName, placeType = saved.placeType, permission = saved.permission, facilities = emptyList())
+        val conditions = SiteConditions(
+            weather = saved.minTempC?.let { NightWeather(minTempC = it, precipitation = Precipitation.NONE, strongWind = false) },
+            highTides = null,
+            sunrise = saved.sunrise,
+            morningWeather = saved.morningWeather,
+        )
+        val low = saved.forecastLowPercent
+        val high = saved.forecastHighPercent
+        val forecast = if (low != null && high != null) {
+            MorningForecast(low, high, basedOn = 0, belowLimit = low < NightThresholds.BATTERY_LIMIT_PERCENT)
+        } else {
+            null
+        }
+        _state.update {
+            it.copy(
+                stage = saved.stage,
+                arrival = ArrivalState(site, conditions, ArrivalAssessment(saved.grade ?: ArrivalGrade.CHECK, emptyList()), location = saved.location),
+                bedtime = BedtimeState(
+                    settings = saved.settings,
+                    recommendation = TemperatureRecommendation(saved.settings.targetTempC, emptyList()),
+                    sunrise = saved.sunrise,
+                    vehicleTempRange = saved.vehicleTempRange,
+                    forecast = forecast,
+                ),
+                backup = saved.backup,
+                nightStartedAt = saved.nightStartedAt,
+                wakeDateTime = saved.wakeDateTime,
+                nightStartBattery = saved.nightStartBattery,
+                soundOn = saved.soundOn,
+                themeOn = saved.themeOn,
+                lightOn = saved.lightOn,
+                themeEndsAt = saved.themeEndsAt,
+                nightEndedAt = saved.nightEndedAt,
+                nightEndBattery = saved.nightEndBattery,
+                morningReason = saved.morningReason,
+                lastEndReason = saved.morningReason,
+                feedback = saved.feedback,
+            )
+        }
+        when (saved.stage) {
+            CampingStage.NIGHT -> {
+                if (saved.themeOn && saved.soundOn) playThemeSound()
+                if (saved.themeOn && saved.lightOn) applyThemeLight(saved.settings.theme)
+                checkBatteryLimit()
+                startNightLoop(saved.wakeDateTime)
+            }
+            CampingStage.MORNING -> {
+                onEnterMorning()
+                if (saved.restoreStarted) {
+                    stopAlarm()
+                    startRestore()
+                }
+            }
+            else -> Unit
+        }
+        val gear = _state.value.gear
+        if (gear != Gear.UNKNOWN && gear != Gear.PARK) dispatch(CampingEvent.GearChanged(gear))
     }
 
     private fun updateMorning(transform: (MorningState) -> MorningState) {

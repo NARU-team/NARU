@@ -17,7 +17,10 @@ import ai.naru.app.camping.narration.PleosVoiceGuide
 import ai.naru.app.camping.narration.TemplateOnlyNarration
 import ai.naru.app.camping.narration.VoiceGuide
 import ai.naru.app.camping.night.AndroidNightSound
-import ai.naru.app.camping.record.FileSessionRecordStore
+import ai.naru.app.camping.record.ActiveCampingSessionStore
+import ai.naru.app.camping.record.RoomActiveCampingSessionStore
+import ai.naru.app.camping.record.RoomSessionRecordStore
+import ai.naru.app.comma.RestApplicationServices
 import ai.naru.app.camping.record.SessionRecordStore
 import java.io.File
 import ai.naru.app.camping.night.NightSound
@@ -135,6 +138,16 @@ class NaruApplication : Application() {
         const val KEY_FEATURE_BATTERY_ALERT = "feature_battery_alert"
     }
 
-    /** 차박 기록 (앱 내부 저장소 파일) */
-    val recordStore: SessionRecordStore by lazy { FileSessionRecordStore(File(filesDir, "session_records.json")) }
+    /**
+     * 차박 기록. 쉼표 모드와 같은 Room DB(comma-rest.db)의 camping_records (이슈 #103).
+     * 예전 JSON 파일(session_records.json)이 있으면 처음 읽을 때 옮기고 지운다
+     */
+    val recordStore: SessionRecordStore by lazy {
+        RoomSessionRecordStore(RestApplicationServices.campingDao(this), legacyFile = File(filesDir, "session_records.json"))
+    }
+
+    /** 진행 중(밤·아침) 차박 세션. 앱이 꺼졌다 켜지면 이어 간다 (이슈 #103) */
+    val activeCampingSessionStore: ActiveCampingSessionStore by lazy {
+        RoomActiveCampingSessionStore(RestApplicationServices.campingDao(this))
+    }
 }

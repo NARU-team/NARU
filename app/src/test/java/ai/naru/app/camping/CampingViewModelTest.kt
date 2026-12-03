@@ -28,6 +28,7 @@ import ai.naru.app.camping.narration.NarrationMoment
 import ai.naru.app.camping.narration.NarrationRepository
 import ai.naru.app.camping.narration.VoiceGuide
 import ai.naru.app.camping.night.NightSound
+import ai.naru.app.camping.record.InMemoryActiveCampingSessionStore
 import ai.naru.app.camping.record.InMemorySessionRecordStore
 import java.time.LocalDateTime
 import ai.naru.app.vehicle.AmbientLight
@@ -86,8 +87,10 @@ class CampingViewModelTest {
         }
     }
 
+    private val activeStore = InMemoryActiveCampingSessionStore()
+
     private fun viewModel(vehicle: VehicleGateway = fake) =
-        CampingViewModel(vehicle, sitesRepo, sound, alarm, narration, voice, records, intents, speech, locationFake, clock = { now })
+        CampingViewModel(vehicle, sitesRepo, sound, alarm, narration, voice, records, intents, speech, locationFake, clock = { now }, activeSessionStore = activeStore)
 
     /**
      * 차량 위치가 시연 지역(서버가 알아보는 곳) 안에 있게 한다. 근처 야영장은 없음 → [start]하면 그 장소의 판정이 바로 나온다.
@@ -111,6 +114,72 @@ class CampingViewModelTest {
     }
 
     private fun vehicleState() = runBlocking { fake.getTargetTemperature() to fake.getAmbientLight() }
+
+    // --- 진행 중 세션 저장·이어 가기 (이슈 #103) ---
+
+    @Test
+    fun `밤을 시작하면 원래 설정과 단계를 저장하고 세션이 끝나면 지운다`() {
+        val vm = viewModel()
+        vm.goToBedtime()
+        vm.startNight()
+
+        val saved = activeStore.session!!
+        assertEquals(CampingStage.NIGHT, saved.stage)
+        assertEquals(24f, saved.settings.targetTempC)
+        assertEquals(22f, saved.backup?.targetTempC)
+        assertEquals(originalAmbient, saved.backup?.ambient)
+
+        fake.setGear(Gear.DRIVE)
+        assertEquals(null, activeStore.session)
+    }
+
+    @Test
+    fun `밤 중에 앱이 다시 켜지면 이어 가고 기어를 바꾸면 저장된 백업으로 되돌린다`() {
+        viewModel().run { goToBedtime(); startNight() }
+        val siteName = activeStore.session!!.siteName
+
+        // 앱이 꺼졌다 켜짐: 차량은 밤 설정(24°C, 테마 조명) 그대로, 원래 값은 저장분에만 있다
+        val car = FakeVehicleGateway(targetTemperature = 24f, ambientLight = AmbientLight(on = true, brightness = 10, colorRgb = 0x123456))
+        val resumed = viewModel(car)
+        assertEquals(CampingStage.NIGHT, resumed.state.value.stage)
+        assertEquals(siteName, resumed.state.value.arrival?.site?.name)
+
+        car.setGear(Gear.DRIVE)
+        assertEquals(CampingStage.IDLE, resumed.state.value.stage)
+        assertEquals(VehicleResult.Success(22f), runBlocking { car.getTargetTemperature() })
+        assertEquals(VehicleResult.Success(originalAmbient), runBlocking { car.getAmbientLight() })
+        assertEquals(EndReason.GEAR_LEFT_PARK, records.let { runBlocking { it.load() } }.last().endReason)
+        assertEquals(null, activeStore.session)
+    }
+
+    @Test
+    fun `기상 시각이 지난 뒤에 앱이 다시 켜지면 아침으로 넘어간다`() {
+        viewModel().run { goToBedtime(); startNight() }
+        now = now.plusHours(12)
+
+        val resumed = viewModel(FakeVehicleGateway(targetTemperature = 24f))
+        assertEquals(CampingStage.MORNING, resumed.state.value.stage)
+        assertEquals(CampingStage.MORNING, activeStore.session?.stage)
+    }
+
+    @Test
+    fun `근처 야영장을 고르면 기록에 장소 id와 좌표가 남는다`() {
+        nearbyResult = listOf(NEARBY_FOR_RECORD)
+        located = LocatedConditions(null, runBlocking { DemoSiteRepository().conditions(runBlocking { DemoSiteRepository().sites() }.first()) })
+        locationFake.location = LatLng(37.0, 127.0)
+        locationFake.permitted = true
+        val vm = viewModel()
+        vm.start()
+        vm.choosePlace(NEARBY_FOR_RECORD)
+        vm.confirmArrival()
+        vm.startNight()
+        fake.setGear(Gear.DRIVE)
+
+        val record = runBlocking { records.load() }.last()
+        assertEquals("camp-" + NEARBY_FOR_RECORD.id, record.siteId)
+        assertEquals(NEARBY_FOR_RECORD.lat, record.latitude!!, 0.0)
+        assertEquals(NEARBY_FOR_RECORD.lon, record.longitude!!, 0.0)
+    }
 
     @Test
     fun `밤에 기어가 P를 벗어나면 소리를 멈추고 설정을 복구한 뒤 끝낸다`() {
@@ -613,6 +682,8 @@ class CampingViewModelTest {
         assertEquals(chosen, vm.state.value.arrival?.site?.id)
         assertEquals(false, vm.state.value.locating)
     }
+
+    private val NEARBY_FOR_RECORD = NearbyPlace("777", "솔숲 오토캠핑장", "자동차야영장", PlaceType.FOREST, ai.naru.app.camping.arrival.CampingPermission.ALLOWED, emptyList(), 1.0, 37.51, 127.32)
 
     private val camp = NearbyPlace("123", "가평 오토캠핑장", "자동차야영장", PlaceType.FOREST, ai.naru.app.camping.arrival.CampingPermission.ALLOWED, listOf("화장실"), 1.2, 37.6, 127.49)
 

@@ -94,6 +94,7 @@ private fun NaruApp(app: NaruApplication) {
                 routeLauncher = app.routeLauncher,
                 batteryAlertEnabled = { app.userFeatures.batteryAlert },
                 seedDemoRecords = BuildConfig.DEMO_RECORDS,
+                activeSessionStore = app.activeCampingSessionStore,
             ) } },
     )
 

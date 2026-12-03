@@ -28,6 +28,9 @@ object RestApplicationServices {
                 .also { activeSessionInstance = it }
         }
 
+    /** 차박 기록·진행 중 세션 (같은 DB, 이슈 #103) */
+    fun campingDao(context: Context): ai.naru.app.camping.record.CampingDao = database(context).campingDao()
+
     private fun database(context: Context): RestDatabase =
         databaseInstance ?: synchronized(this) {
             databaseInstance ?: Room.databaseBuilder(
@@ -41,6 +44,7 @@ object RestApplicationServices {
                     RestDatabase.MIGRATION_3_4,
                     RestDatabase.MIGRATION_4_5,
                     RestDatabase.MIGRATION_5_6,
+                    RestDatabase.MIGRATION_6_7,
                 )
                 .build()
                 .also { databaseInstance = it }

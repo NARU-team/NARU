@@ -9,29 +9,29 @@
       "function": {
         "component": "activity",
         "name": "NARU_COMMA_PROPOSE_SETTINGS",
-        "description": "Proposes settings for the current rest: a short parked rest (comma mode) or an overnight car-camping night (camping mode). Opens the app so the user can approve.",
+        "description": "Proposes settings for the current rest: a short parked rest (comma mode) or an overnight car-camping night (camping mode). Opens the app so the user can approve. Include only the settings the user explicitly mentioned; omit every other parameter.",
         "parameters": {
           "type": "object",
           "properties": {
             "durationMinutes": {
               "type": "number",
-              "description": "The total planned rest duration in minutes."
+              "description": "The total planned rest duration in minutes. Omit this parameter unless the user explicitly asked for it."
             },
             "targetTemperatureCelsius": {
               "type": "number",
-              "description": "The requested absolute cabin target temperature in degrees Celsius."
+              "description": "The requested absolute cabin target temperature in degrees Celsius. Omit this parameter unless the user explicitly asked for it."
             },
             "temperatureDeltaCelsius": {
               "type": "number",
-              "description": "The requested relative cabin target temperature change in degrees Celsius."
+              "description": "The requested relative cabin target temperature change in degrees Celsius. Omit this parameter unless the user explicitly asked for it."
             },
             "screenBrightnessPercent": {
               "type": "number",
-              "description": "The requested app screen brightness from zero to one hundred percent."
+              "description": "The requested app screen brightness from zero to one hundred percent. Omit this parameter unless the user explicitly asked for it."
             },
             "ambientLightPercent": {
               "type": "number",
-              "description": "The requested vehicle ambient light brightness from zero to one hundred percent."
+              "description": "The requested vehicle ambient light brightness from zero to one hundred percent. Omit this parameter unless the user explicitly asked for it."
             },
             "restSound": {
               "type": "string",
@@ -42,15 +42,15 @@
                 "FOREST",
                 "LAKE"
               ],
-              "description": "The requested sound played during the rest session."
+              "description": "The requested sound played during the rest session. Omit this parameter unless the user explicitly asked for it."
             },
             "wakeTime": {
               "type": "string",
-              "description": "Camping mode only. The requested morning wake-up time in 24-hour HH:mm format."
+              "description": "Camping mode only. The requested morning wake-up time in 24-hour HH:mm format. Omit this parameter unless the user explicitly asked for it."
             },
             "wakeAtSunrise": {
               "type": "boolean",
-              "description": "Camping mode only. True to set the wake-up alarm to match today's sunrise."
+              "description": "Camping mode only. True to set the wake-up alarm to match today's sunrise. Omit this parameter unless the user explicitly asked for it."
             },
             "campingTheme": {
               "type": "string",
@@ -59,11 +59,11 @@
                 "FOREST",
                 "LAKE"
               ],
-              "description": "Camping mode only. The night theme of lights and nature sounds."
+              "description": "Camping mode only. The night theme of lights and nature sounds. Omit this parameter unless the user explicitly asked for it."
             },
             "soundOn": {
               "type": "boolean",
-              "description": "Camping mode only. True to play the night nature sound, false to turn it off."
+              "description": "Camping mode only. True to play the night nature sound, false to turn it off. Omit this parameter unless the user explicitly asked for it."
             }
           },
           "required": []

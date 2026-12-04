@@ -196,6 +196,12 @@ class RestSessionManager(
         mutable.value = state.value.copy(restoration = report, completed = completed)
     }
 
+    /** 측정값을 붙인 완료 기록으로 바꾼다. 같은 세션의 기록일 때만 (종료 화면 표시용) */
+    fun attachCompletedDetails(record: RestRecord) {
+        if (state.value.phase != RestPhase.FINISHED || state.value.completed?.id != record.id) return
+        mutable.value = state.value.copy(completed = record)
+    }
+
     /** Completed record was already submitted by lifecycle; never clears application history. */
     fun prepareNext(): Boolean {
         if (state.value.phase != RestPhase.FINISHED) return false

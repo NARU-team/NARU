@@ -14,6 +14,22 @@ class GleoCommaContractTest {
     )
 
     @Test
+    fun `Gleo가 채워 보낸 온도 0도 변경은 빼고 받는다`() {
+        // 에뮬레이터에서 "나루에서 20분 휴식 빗소리 들을게"에 Gleo가 실제로 보낸 값
+        val sent = mapOf(
+            "durationMinutes" to 20,
+            "targetTemperatureCelsius" to 25,
+            "temperatureDeltaCelsius" to 0,
+            "screenBrightnessPercent" to 50,
+            "ambientLightPercent" to 50,
+            "restSound" to "RAIN",
+        )
+        val normalized = GleoCommaContract.normalize(sent)
+        assertEquals(sent - "temperatureDeltaCelsius", normalized)
+        assertTrue(GleoCommaContract.isValidEnvelope(GleoCommaContract.ACTION_PROPOSE_SETTINGS, normalized))
+    }
+
+    @Test
     fun `Gleo 설정 요청은 승인 전 제안으로만 변환한다`() {
         val proposal = GleoCommaContract.proposal(
             GleoCommaContract.ACTION_PROPOSE_SETTINGS,

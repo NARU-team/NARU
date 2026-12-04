@@ -12,6 +12,15 @@ object GleoCommaContract {
     const val ACTION_PARAM_EXTRA = "ACTION_PARAM"
     const val CALLBACK_ACTION = "ai.pleos.playground.intent.action.APP_ACTION_RESPONSE"
 
+    /**
+     * Gleo는 말하지 않은 항목도 채워 보낸다 (예: temperatureDeltaCelsius=0, 에뮬레이터 로그 2026-12-04).
+     * 온도 0도 변경은 "바꾸지 않음"이므로 빼고 검증한다. 그 밖의 값은 그대로 두고 승인 단계에서 거른다.
+     */
+    fun normalize(parameters: Map<String, Any?>): Map<String, Any?> =
+        parameters.filterNot { (key, value) ->
+            key == "temperatureDeltaCelsius" && (value as? Number)?.toDouble() == 0.0
+        }
+
     fun isValidEnvelope(functionName: String, parameters: Map<String, Any?>): Boolean {
         val requestId = parameters["requestId"]
         if (requestId != null && (requestId !is String || requestId.length !in 1..100)) return false
@@ -57,7 +66,10 @@ object GleoCommaContract {
             )
             else -> emptyList()
         }
-        if (!CommaIntentRules.validate(changes, phase, capabilities)) return null
+            // Gleo가 채워 보낸 항목 하나(예: 미지원 조명) 때문에 요청 전체가 막히지 않게,
+            // 지금 단계·차량에서 쓸 수 없는 항목만 뺀다. 남는 것이 없으면 거부한다
+            .filter { CommaIntentRules.validate(listOf(it), phase, capabilities) }
+        if (changes.isEmpty()) return null
         return CommaIntentProposal(
             utterance = "Gleo Action: $functionName",
             description = "Gleo가 설정 변경을 제안했습니다.",

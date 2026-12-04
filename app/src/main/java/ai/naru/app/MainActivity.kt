@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -223,6 +224,10 @@ private fun NaruApp(app: NaruApplication) {
                 restOpen && state.stage == CampingStage.IDLE -> Box(modifier = Modifier.weight(1f)) {
                     NARUTheme(darkTheme = false, dynamicColor = false) {
                         val restViewModel: RestViewModel = viewModel()
+                        DisposableEffect(restViewModel) {
+                            restViewModel.setScreenVisible(true)
+                            onDispose { restViewModel.setScreenVisible(false) }
+                        }
                         CommaRoute(restViewModel, startEntered = true, onExit = { restOpen = false })
                     }
                 }

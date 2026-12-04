@@ -8,6 +8,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.util.UUID
 
 /**
  * Official Gleo action entry point. It only validates and creates a proposal.
@@ -43,14 +44,16 @@ class CommaGleoActivity : ComponentActivity() {
             finishWithFailure(functionName, "The action parameters are too large.")
             return
         }
-        val parameters = parseParameters(raw)
+        val parameters = parseParameters(raw)?.let(GleoCommaContract::normalize)
         if (parameters == null || !GleoCommaContract.isValidEnvelope(functionName, parameters)) {
             finishWithFailure(functionName, "The action parameters are invalid.")
             return
         }
+        // Gleo는 requestId를 보내지 않는다. 내용 해시로 만들면 같은 말("20분 쉴게")을 다시 하면
+        // 중복으로 거절되므로, requestId가 없으면 호출마다 새 ID를 쓴다 (에뮬레이터 로그 2026-12-04)
         val requestId = (parameters["requestId"] as? String)
             ?.takeIf { it.length in 1..100 }
-            ?: (functionName + ":" + raw.orEmpty().hashCode())
+            ?: (functionName + ":" + UUID.randomUUID())
         val accepted = GleoCommaActionStore.accept(
             GleoCommaAction(functionName, requestId, parameters),
         )
@@ -59,7 +62,9 @@ class CommaGleoActivity : ComponentActivity() {
                 functionName = functionName,
                 status = if (accepted) GleoCallbackStatus.ASKING else GleoCallbackStatus.FAIL,
                 message = if (accepted) {
-                    "User confirmation is required in the NARU app."
+                    // 승인은 앱 화면 버튼으로만 받는다. Gleo가 "적용해도 될까요?"라고 되묻고
+                    // 음성 대답을 받으면 앱과 어긋나므로, 화면에서 누르라고만 안내하게 한다
+                    GLEO_ASKING_MESSAGE
                 } else {
                     "This action request was already received."
                 },
@@ -126,12 +131,18 @@ class CommaGleoActivity : ComponentActivity() {
             is String -> JSONObject(first)
             else -> return null
         }
-        json.keys().asSequence().associateWith { key ->
+        // Gleo는 schema에 "component"(activity)를 자동으로 붙인다. 설정 값이 아니므로 뺀다
+        json.keys().asSequence().filterNot { it == GLEO_COMPONENT_KEY }.associateWith { key ->
             json.opt(key).takeUnless { it === JSONObject.NULL }
         }
     }.getOrNull()
 
     private companion object {
+        const val GLEO_COMPONENT_KEY = "component"
+        const val GLEO_ASKING_MESSAGE =
+            "The requested changes are now shown on the NARU screen and have not been applied yet. " +
+                "Simply tell the user to check them on the NARU screen and press the approve button there. " +
+                "Do not ask the user a question and do not say that anything was applied."
         val SUPPORTED_ACTIONS = setOf(
             GleoCommaContract.ACTION_PROPOSE_SETTINGS,
             GleoCommaContract.ACTION_EXTEND_REST,

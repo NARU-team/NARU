@@ -49,6 +49,25 @@ class RestHistoryStoreTest {
             assertEquals(EndReason.VIEWMODEL_CLEARED, repository.saved.values.single().reason)
         } finally { callerScope.cancel(); applicationScope.cancel() }
     }
+    @Test fun finishedScreenRecordCarriesSameMeasurementsAsSavedRecord() = runTest {
+        val app = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        try {
+            val repository = Repository()
+            val store = RestHistoryStore(repository, app)
+            val manager = manager().also { it.start() }
+            val lifecycle = RestSessionLifecycle(manager, store) {
+                it.copy(startBatteryPercent = 100, endBatteryPercent = 99, startIndoorCelsius = 19.1f, endIndoorCelsius = 22.5f, targetClimateCelsius = 23f)
+            }
+            lifecycle.finish()
+            advanceUntilIdle()
+            val shown = manager.state.value.completed!!
+            assertEquals(repository.saved.values.single(), shown)
+            assertEquals(99, shown.endBatteryPercent)
+            assertEquals(19.1f, shown.startIndoorCelsius!!, 0f)
+            assertEquals(22.5f, shown.endIndoorCelsius!!, 0f)
+            assertEquals(23f, shown.targetClimateCelsius!!, 0f)
+        } finally { app.cancel() }
+    }
     @Test fun repeatedCleanupWritesOnlyOneRecord() = runTest {
         val app = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         try {

@@ -15,6 +15,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -101,12 +102,22 @@ class RestViewModel(application: Application) : AndroidViewModel(application) {
         }
     )
 
+    /** 쉼표 화면이 지금 보이는지. 화면이 [setScreenVisible]로 알려 준다 */
+    private val screenVisible = MutableStateFlow(false)
+
+    fun setScreenVisible(visible: Boolean) {
+        screenVisible.value = visible
+    }
+
     init {
         history.retry()
         viewModelScope.launch { restorePersistedSession() }
         viewModelScope.launch { history.state.collect { publish() } }
         viewModelScope.launch {
-            GleoCommaActionStore.actions.collect { action ->
+            // 쉼표 화면이 보일 때만 처리한다. 홈에 있을 때 먼저 소비하면 홈이 쉼표 화면을 열지 못한다
+            GleoCommaActionStore.actions.combine(screenVisible) { action, visible ->
+                action.takeIf { visible }
+            }.collect { action ->
                 action ?: return@collect
                 if (action.isExpired()) {
                     GleoCommaActionStore.consume(action.requestId)
@@ -135,6 +146,7 @@ class RestViewModel(application: Application) : AndroidViewModel(application) {
                         else -> "현재 단계 또는 차량 지원 범위에서 사용할 수 없는 요청입니다."
                     }
                 } else {
+                    // 음성 요청은 바로 바꾸지 않는다. [승인하고 적용]을 눌러야 반영한다
                     pendingIntentProposal = proposal
                     intentResultMessage = null
                 }
@@ -248,6 +260,9 @@ class RestViewModel(application: Application) : AndroidViewModel(application) {
                         persistActiveSession()
                         scheduleCurrentAlarm()
                     }
+                    // [이 설정으로 쉬기]가 화면에 보이는 온도(선택값 또는 추천값)의 승인이다.
+                    // 공조를 지원할 때만 요청하고, 미지원·미연동이면 온도 없이 휴식을 계속한다
+                    if (shouldApplyClimateOnStart()) requestClimate()
                 } else {
                     sessionOwnership.release(SessionOwner.COMMA)
                 }
@@ -547,6 +562,15 @@ class RestViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun applySelectedClimate() = requestClimate(selectedClimateTarget)
+
+    /** 휴식 시작 때 온도를 함께 적용할지: 실제 차량이 공조를 지원하고, 아직 같은 온도가 적용되지 않았을 때 */
+    private fun shouldApplyClimateOnStart(): Boolean {
+        if (vehicle.isMock || vehicle.capabilities.climate != ControlSupport.SUPPORTED) return false
+        val target = selectedClimateTarget
+            ?: recommendClimate(vehicle.state.value, history.state.value.records).targetCelsius
+            ?: return false
+        return appliedClimateTarget != target
+    }
 
     private fun requestClimate(explicitTarget: Float? = null) {
         if(isDemo) {

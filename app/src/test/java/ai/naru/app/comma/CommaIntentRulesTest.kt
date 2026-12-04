@@ -25,6 +25,14 @@ class CommaIntentRulesTest {
     }
 
     @Test
+    fun `시간과 자연음을 한 문장에서 함께 읽는다`() {
+        assertEquals(
+            listOf(CommaProposedChange.Duration(20), CommaProposedChange.Sound(RestSound.RAIN)),
+            CommaIntentRules.interpretLocally("20분 휴식 빗소리 들을게", RestPhase.READY)?.changes,
+        )
+    }
+
+    @Test
     fun `복합 요청은 한 승인 카드의 여러 변경으로 만든다`() {
         val proposal = CommaIntentRules.interpretLocally(
             "20분 동안 따뜻하게 빗소리 들으면서 쉴래",

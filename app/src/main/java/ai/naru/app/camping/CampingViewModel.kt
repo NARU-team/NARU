@@ -63,6 +63,9 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import ai.naru.app.session.SessionOwner
 import ai.naru.app.session.SessionOwnershipManager
+import ai.naru.app.vehicle.ControlTarget
+import ai.naru.app.vehicle.ControlVerifier
+import ai.naru.app.vehicle.ControlVerify
 import ai.naru.app.vehicle.Gear
 import ai.naru.app.vehicle.VehicleGateway
 import ai.naru.app.vehicle.VehicleResult
@@ -81,6 +84,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -92,6 +96,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** 실패를 알릴 차량 제어 (피그마 v2 예외 "차량 제어 실패") */
 enum class ControlKind { TEMPERATURE, LIGHT }
@@ -296,6 +301,24 @@ class CampingViewModel(
     private val themeLightApplier = ThemeLightApplier(vehicle)
     private val morningLightApplier = MorningLightApplier(vehicle)
     private val settingsRestorer = SettingsRestorer(vehicle)
+    private val controlVerifier = ControlVerifier(vehicle)
+
+    /** 밤 설정 온도·밤 테마 조명·아침 조명의 반영 확인 (요청 번호와 확인 작업) */
+    private val temperatureControl = ControlSlot(ControlKind.TEMPERATURE) { result ->
+        if (_state.value.stage == CampingStage.NIGHT) _state.update { it.copy(temperatureApply = result) }
+    }
+    private val themeLightControl = ControlSlot(ControlKind.LIGHT) { result ->
+        if (_state.value.stage == CampingStage.NIGHT) _state.update { it.copy(lightApply = result) }
+    }
+    private val morningLightControl = ControlSlot(alertKind = null) { result ->
+        if (_state.value.stage == CampingStage.MORNING) updateMorning { it.copy(lightApply = result) }
+    }
+
+    /** 복구 뒤 차량 값 변경을 지켜보는 작업 (구독). 새 세션·쉼표 모드를 시작하거나 제한 시간이 지나면 끝낸다 */
+    private var restoreWatchJob: Job? = null
+
+    /** 이번 세션에 차량에 보낸 요청값. 복구 뒤에 이 값이 늦게 반영되면 복구 결과를 "직접 확인"으로 바꾼다 */
+    private val sessionRequests = mutableListOf<ControlTarget>()
 
     /** 밤 단계 동안만 도는 기상 시각 확인. 밤을 벗어나거나 복구를 시작하면 취소한다. */
     private var nightJob: Job? = null
@@ -488,16 +511,8 @@ class CampingViewModel(
         val kinds = _state.value.controlAlert
         val settings = _state.value.bedtime?.settings ?: return
         _state.update { it.copy(controlAlert = emptySet(), controlRetried = true) }
-        viewModelScope.launch {
-            if (ControlKind.TEMPERATURE in kinds) {
-                val result = nightPreparer.applyTemperature(settings.targetTempC)
-                if (_state.value.stage == CampingStage.NIGHT) _state.update { it.copy(temperatureApply = result) }
-            }
-            if (ControlKind.LIGHT in kinds) {
-                val result = themeLightApplier.apply(settings.theme)
-                if (_state.value.stage == CampingStage.NIGHT) _state.update { it.copy(lightApply = result) }
-            }
-        }
+        if (ControlKind.TEMPERATURE in kinds) applyNightTemperature(settings.targetTempC)
+        if (ControlKind.LIGHT in kinds) applyThemeLight(settings.theme)
     }
 
     /** 제어가 실패했으면(미지원 제외) 아직 다시 시도하지 않았을 때 팝업으로 알린다 */
@@ -651,16 +666,13 @@ class CampingViewModel(
         val next = BedtimeRules.adjustTemperature(bedtime.settings.targetTempC, steps, bedtime.vehicleTempRange)
         if (next == bedtime.settings.targetTempC) return
         updateBedtime { it.copy(settings = it.settings.copy(targetTempC = next)) }
-        nightTempJob?.cancel()
-        nightTempJob = viewModelScope.launch {
-            val result = nightPreparer.applyTemperature(next)
-            if (_state.value.stage != CampingStage.NIGHT) return@launch
-            _state.update { it.copy(temperatureApply = result) }
-            noteControl(ControlKind.TEMPERATURE, result)
-        }
+        applyNightTemperature(next)
     }
 
-    private var nightTempJob: Job? = null
+    /** 밤 단계 설정 온도 요청 → 반영 확인. 새 요청이 오면 이전 확인은 화면을 바꾸지 못한다 */
+    private fun applyNightTemperature(celsius: Float) {
+        runControl(temperatureControl, ControlTarget.Temperature(celsius)) { nightPreparer.requestTemperature(celsius) }
+    }
 
     fun adjustWakeTime(minutes: Long) = updateBedtime { bedtime ->
         val next = bedtime.settings.wakeAt.plusMinutes(minutes)
@@ -740,7 +752,8 @@ class CampingViewModel(
                 )
             }
             dispatch(CampingEvent.StartNight)
-            noteControl(ControlKind.TEMPERATURE, preparation.temperature)
+            // 요청은 prepare에서 보냈다. 여기서는 반영 확인만 이어 간다 (밤 화면에는 "확인 중")
+            runControl(temperatureControl, ControlTarget.Temperature(bedtime.settings.targetTempC)) { preparation.temperature }
             if (_state.value.stage == CampingStage.NIGHT) {
                 val state = _state.value
                 narrate(NarrationScripts.bedtime(bedtime.settings, bedtime.sunrise, state.batteryPercent, state.bedtime?.forecast))
@@ -903,11 +916,7 @@ class CampingViewModel(
         checkBatteryLimit()
         sampleTemps()
 
-        themeLightJob = viewModelScope.launch {
-            val lightResult = themeLightApplier.apply(settings.theme)
-            _state.update { it.copy(lightApply = lightResult) }
-            noteControl(ControlKind.LIGHT, lightResult)
-        }
+        applyThemeLight(settings.theme, alertOnFailure = true)
 
         startNightLoop(wakeDateTime)
     }
@@ -933,6 +942,8 @@ class CampingViewModel(
         nightJob?.cancel()
         nightJob = null
         themeLightJob = null
+        temperatureControl.cancel()
+        themeLightControl.cancel()
         _state.update { it.copy(batteryWarning = false, controlAlert = emptySet()) }
         stopThemeSound()
     }
@@ -977,15 +988,15 @@ class CampingViewModel(
         if (turnOn) applyThemeLight(settings.theme) else restoreThemeLight()
     }
 
-    private fun applyThemeLight(theme: PlaceType) {
-        themeLightJob = viewModelScope.launch {
-            val result = themeLightApplier.apply(theme)
-            if (_state.value.stage == CampingStage.NIGHT) _state.update { it.copy(lightApply = result) }
-        }
+    /** @param alertOnFailure 실패하면 팝업으로 알릴지. 밤 시작 때만 알리고, [조명] 칩·다시 켜기는 카드 안내만 한다 (기존 동작) */
+    private fun applyThemeLight(theme: PlaceType, alertOnFailure: Boolean = false) {
+        themeLightJob = runControl(themeLightControl, { themeLightApplier.target(theme) }, alertOnFailure) { themeLightApplier.request(theme) }
     }
 
     private fun restoreThemeLight() {
         val original = _state.value.backup?.ambient
+        // 켜는 요청의 확인·늦은 반영 감시를 멈춘다 (이전 요청이 끈 뒤의 화면을 바꾸지 못하게)
+        themeLightControl.cancel()
         themeLightJob = viewModelScope.launch {
             val result = themeLightApplier.turnOff(original)
             if (result is ControlResult.Failed) logWarning("테마 조명 끄기 실패: $result")
@@ -1106,11 +1117,7 @@ class CampingViewModel(
             is ProposedChange.Temperature -> {
                 updateBedtime { it.copy(settings = it.settings.copy(targetTempC = change.to)) }
                 // 밤에는 차량에 바로 적용한다 (지원 확인 → 적용 → 다시 조회, 실패해도 다시 시도하지 않음)
-                if (_state.value.stage == CampingStage.NIGHT) {
-                    val result = nightPreparer.applyTemperature(change.to)
-                    _state.update { it.copy(temperatureApply = result) }
-                    noteControl(ControlKind.TEMPERATURE, result)
-                }
+                if (_state.value.stage == CampingStage.NIGHT) applyNightTemperature(change.to)
             }
             is ProposedChange.WakeTime -> updateBedtime {
                 it.copy(settings = it.settings.copy(wakeAt = change.to, wakeBasis = if (change.sunrise) WakeBasis.SUNRISE else WakeBasis.MANUAL))
@@ -1219,8 +1226,8 @@ class CampingViewModel(
         _state.update { it.copy(morning = MorningState(alarmRinging = playing, alarmUnavailable = !playing)) }
 
         morningJob = viewModelScope.launch {
-            val light = morningLightApplier.apply()
-            updateMorning { it.copy(lightApply = light) }
+            // 요청 전송까지만 기다린다. 반영 확인은 이어서 따로 돈다 (브리핑을 늦추지 않게)
+            runControl(morningLightControl, { morningLightApplier.target() }, alertOnFailure = false) { morningLightApplier.request() }.join()
 
             val state = _state.value
             val cabin = (vehicle.getCabinTemperature() as? VehicleResult.Success)?.value
@@ -1238,6 +1245,7 @@ class CampingViewModel(
     private fun onLeaveMorning() {
         morningJob?.cancel()
         morningJob = null
+        morningLightControl.cancel()
         stopAlarm()
     }
 
@@ -1266,9 +1274,15 @@ class CampingViewModel(
             // 테마·아침 조명을 켜는 중이면 끝난 뒤에 되돌린다. 순서가 바뀌면 그 조명이 남는다.
             themeLightJob?.join()
             morningJob?.join()
-            val report = settingsRestorer.restore(_state.value.backup)
+            // 밤·아침에 보낸 요청의 확인 작업은 멈춘다. 이미 차량에 보낸 명령은 취소되지 않으므로 복구 뒤에도 지켜본다 ([watchAfterRestore])
+            temperatureControl.cancel()
+            themeLightControl.cancel()
+            morningLightControl.cancel()
+            val backup = _state.value.backup
+            val report = settingsRestorer.restore(backup)
             _state.update { it.copy(restoring = false, restore = report) }
             restoreJob = null
+            if (backup != null) watchAfterRestore(backup)
             pendingEndReason?.let { reason ->
                 pendingEndReason = null
                 dispatch(CampingEvent.Restored(reason))
@@ -1414,6 +1428,11 @@ class CampingViewModel(
         val previous = _state.value.stage
         when (val result = CampingSessionRules.next(previous, event)) {
             is CampingTransition.MoveTo -> {
+                // 새 세션을 시작하면 지난 복구 결과를 지우므로 그 감시도 끝낸다 (구독 해제)
+                if (event is CampingEvent.Start) {
+                    stopRestoreWatch()
+                    sessionRequests.clear()
+                }
                 applyMove(event, result)
                 if (previous != CampingStage.NIGHT && result.stage == CampingStage.NIGHT) onEnterNight()
                 if (previous == CampingStage.NIGHT && result.stage != CampingStage.NIGHT) onLeaveNight()
@@ -1490,6 +1509,104 @@ class CampingViewModel(
                     morningReason = if (event is CampingEvent.Start) null else it.morningReason,
                 )
             }
+    }
+
+    // --- 차량 제어 반영 확인 ---
+
+    /**
+     * 한 가지 제어(설정 온도·테마 조명·아침 조명)의 요청 번호와 확인 작업.
+     * 새 요청·끄기·단계 이탈·복구에서 [cancel]하면 번호가 바뀌어, 이전 요청의 확인 결과는 화면을 바꾸지 못한다.
+     * 이미 SDK로 보낸 차량 명령은 취소되지 않는다 (차량에서 늦게 반영될 수 있음).
+     */
+    private inner class ControlSlot(val alertKind: ControlKind?, val publish: (ControlResult) -> Unit) {
+        var requestId = 0
+        var verifyJob: Job? = null
+
+        fun cancel() {
+            requestId++
+            verifyJob?.cancel()
+            verifyJob = null
+        }
+    }
+
+    private fun runControl(slot: ControlSlot, target: ControlTarget, request: suspend () -> ControlResult): Job =
+        runControl(slot, { target }, alertOnFailure = true, request)
+
+    /**
+     * 제어 요청을 보내고 반영을 확인한다. 돌려주는 Job은 요청 전송까지만이다 (복구가 순서를 맞추려고 기다린다).
+     * 1. 요청 결과를 바로 보여 준다 (전달됐으면 "확인 중")
+     * 2. 0.5초 간격 최대 3초 다시 조회 → 맞으면 적용 완료, 아니면 "반영 확인 필요"
+     * 3. 반영 확인 필요면 차량 변경 구독으로 늦은 반영을 기다리고, 맞는 값이 들어오면 경고를 지운다
+     */
+    private fun runControl(
+        slot: ControlSlot,
+        target: suspend () -> ControlTarget,
+        alertOnFailure: Boolean,
+        request: suspend () -> ControlResult,
+    ): Job {
+        slot.cancel()
+        val id = slot.requestId
+        return viewModelScope.launch {
+            val sent = request()
+            if (slot.requestId != id) return@launch
+            slot.publish(sent)
+            if (alertOnFailure) slot.alertKind?.let { noteControl(it, sent) }
+            if (sent != ControlResult.Verifying) return@launch
+            val checkTarget = target()
+            sessionRequests += checkTarget
+            slot.verifyJob = viewModelScope.launch {
+                val applied = controlVerifier.awaitApplied(checkTarget)
+                if (slot.requestId != id) return@launch
+                slot.publish(if (applied) ControlResult.Applied else ControlResult.Unverified)
+                if (applied) return@launch
+                logInfo("반영 확인 필요: $checkTarget. 차량 변경 구독으로 늦은 반영을 기다린다")
+                controlVerifier.awaitLateApplied(checkTarget)
+                if (slot.requestId != id) return@launch
+                logInfo("늦게 반영됨: $checkTarget")
+                slot.publish(ControlResult.Applied)
+            }
+        }
+    }
+
+    /**
+     * 복구 뒤 차량 값이 바뀌면 다시 읽어 복구 결과를 고친다.
+     * 밤에 보낸 요청이 복구 뒤에 반영되면 백업 값과 달라지므로 "직접 확인"으로 바꾼다. 반대로 늦게 맞으면 성공으로 바꾼다.
+     */
+    private fun watchAfterRestore(backup: VehicleBackup) {
+        stopRestoreWatch()
+        val requests = sessionRequests.toList()
+        restoreWatchJob = viewModelScope.launch {
+            // 쉼표 모드가 차량을 쓰기 시작하면 그 변경은 차박 복구와 상관없으므로 감시를 끝낸다
+            val otherMode = launch {
+                val owner = sessionOwnership.owner.first { it != SessionOwner.NONE && it != SessionOwner.CAMPING }
+                logInfo("$owner 모드가 시작돼 복구 감시를 끝낸다")
+                stopRestoreWatch()
+            }
+            withTimeoutOrNull(ControlVerify.RESTORE_WATCH_MS) {
+                vehicle.controlChanges.collect { property ->
+                    val current = _state.value.restore ?: return@collect
+                    val updated = settingsRestorer.recheck(backup, current, property, requests)
+                    if (updated != current && _state.value.restore == current) {
+                        logInfo("복구 뒤 차량 값 변경($property): $current → $updated")
+                        _state.update { it.copy(restore = updated) }
+                    }
+                }
+            }
+            otherMode.cancel()
+        }
+    }
+
+    private fun stopRestoreWatch() {
+        restoreWatchJob?.cancel()
+        restoreWatchJob = null
+    }
+
+    private fun logInfo(message: String) {
+        try {
+            Log.i(TAG, message)
+        } catch (_: RuntimeException) {
+            // 단위 테스트의 Log 스텁. 진단용이라 무시한다
+        }
     }
 
     private fun logWarning(message: String, error: Throwable? = null) {

@@ -1,6 +1,7 @@
 package ai.naru.app.vehicle
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * 앱이 차량과 대화하는 유일한 창구.
@@ -41,7 +42,17 @@ interface VehicleGateway {
 
     /** 앰비언트 조명을 바꾼다. 성공의 의미는 [setTargetTemperature]와 같다. */
     suspend fun setAmbientLight(light: AmbientLight): VehicleResult<Unit>
+
+    /**
+     * 설정 온도·공조 전원·앰비언트 조명이 차량에서 바뀌었다는 알림 (SDK 구독).
+     * 값은 싣지 않는다. 받은 쪽이 get으로 다시 읽어 요청값과 비교한다.
+     * 수집하는 동안만 리스너가 등록되고, 수집을 멈추면 해제된다. 구독을 지원하지 않으면 아무것도 보내지 않는다.
+     */
+    val controlChanges: Flow<ControlProperty> get() = emptyFlow()
 }
+
+/** [VehicleGateway.controlChanges]가 알려 주는 항목 */
+enum class ControlProperty { TARGET_TEMPERATURE, HVAC_POWER, AMBIENT_LIGHT }
 
 enum class Gear { PARK, REVERSE, NEUTRAL, DRIVE, UNKNOWN }
 

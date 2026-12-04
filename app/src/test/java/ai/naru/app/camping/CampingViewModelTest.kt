@@ -33,12 +33,14 @@ import ai.naru.app.camping.record.InMemorySessionRecordStore
 import java.time.LocalDateTime
 import ai.naru.app.vehicle.AmbientLight
 import ai.naru.app.vehicle.FakeVehicleGateway
+import ai.naru.app.vehicle.LaggingVehicleGateway
 import ai.naru.app.vehicle.Gear
 import ai.naru.app.vehicle.VehicleGateway
 import ai.naru.app.vehicle.VehicleResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -953,5 +955,149 @@ class CampingViewModelTest {
         var ringing = false
         override fun start(): Boolean { ringing = true; return true }
         override fun stop() { ringing = false }
+    }
+
+    // --- 차량 제어 반영 확인 (fix/control-verify) ---
+
+    /** 가상 시간을 직접 돌리는 디스패처. 0.5초 간격 재조회와 3초 제한을 시험한다 */
+    private fun virtualTime(): TestCoroutineScheduler =
+        TestCoroutineScheduler().also { Dispatchers.setMain(UnconfinedTestDispatcher(it)) }
+
+    private fun TestCoroutineScheduler.pass(millis: Long) {
+        advanceTimeBy(millis)
+        runCurrent()
+    }
+
+    @Test
+    fun `반영이 늦으면 확인 중, 3초가 지나면 반영 확인 필요, 늦게 반영되면 경고를 지운다`() {
+        val time = virtualTime()
+        val lag = LaggingVehicleGateway(fake)
+        val vm = viewModel(lag)
+        vm.goToBedtime()
+        lag.holding = true
+        vm.startNight()
+        time.runCurrent()
+
+        assertEquals(CampingStage.NIGHT, vm.state.value.stage)
+        assertEquals(ControlResult.Verifying, vm.state.value.temperatureApply)
+        assertEquals(ControlResult.Verifying, vm.state.value.lightApply)
+
+        time.pass(3_100)
+        assertEquals(ControlResult.Unverified, vm.state.value.temperatureApply)
+        assertEquals(ControlResult.Unverified, vm.state.value.lightApply)
+        assertEquals(2, lag.subscribers) // 온도·조명 늦은 반영 감시
+
+        runBlocking { lag.release() }
+        time.runCurrent()
+        assertEquals(ControlResult.Applied, vm.state.value.temperatureApply)
+        assertEquals(ControlResult.Applied, vm.state.value.lightApply)
+        assertTrue(vm.state.value.controlAlert.isEmpty())
+        assertEquals(0, lag.subscribers) // 반영을 확인하면 구독 해제
+    }
+
+    @Test
+    fun `반영이 3초 안이면 확인 중을 거쳐 적용 완료`() {
+        val time = virtualTime()
+        val lag = LaggingVehicleGateway(fake)
+        val vm = viewModel(lag)
+        vm.goToBedtime()
+        lag.holding = true
+        vm.startNight()
+        time.pass(1_200)
+        assertEquals(ControlResult.Verifying, vm.state.value.temperatureApply)
+
+        runBlocking { lag.release() }
+        time.pass(500)
+        assertEquals(ControlResult.Applied, vm.state.value.temperatureApply)
+        assertEquals(0, lag.subscribers)
+    }
+
+    @Test
+    fun `온도를 연달아 바꾸면 이전 요청이 늦게 반영돼도 최신 요청의 경고를 지우지 못한다`() {
+        val time = virtualTime()
+        val lag = LaggingVehicleGateway(fake)
+        val vm = viewModel(lag)
+        vm.goToBedtime()
+        lag.holding = true
+        vm.startNight() // 24°C (요청 0: 온도, 1: 조명)
+        time.pass(3_100)
+        vm.adjustNightTemperature(1) // 24.5°C (요청 2)
+        time.runCurrent()
+        assertEquals(ControlResult.Verifying, vm.state.value.temperatureApply)
+        time.pass(3_100)
+        assertEquals(ControlResult.Unverified, vm.state.value.temperatureApply)
+
+        runBlocking { lag.releaseOnly(0) } // 이전 요청 24°C만 늦게 반영
+        time.runCurrent()
+        assertEquals(ControlResult.Unverified, vm.state.value.temperatureApply)
+
+        runBlocking { lag.release() } // 최신 요청 24.5°C 반영
+        time.runCurrent()
+        assertEquals(ControlResult.Applied, vm.state.value.temperatureApply)
+        assertEquals(VehicleResult.Success(24.5f), vehicleState().first)
+    }
+
+    @Test
+    fun `복구 뒤 밤에 보낸 요청이 늦게 반영되어 값이 달라지면 복구 성공을 유지하지 않는다`() {
+        val time = virtualTime()
+        val lag = LaggingVehicleGateway(fake)
+        val vm = viewModel(lag)
+        vm.goToBedtime()
+        lag.holding = true
+        vm.startNight() // 24°C·테마 조명 요청이 차량에 쌓임 (아직 반영 안 됨)
+        time.pass(3_100)
+
+        vm.endNow() // 복구 요청 22°C·원래 조명. 차량 값은 아직 원래 값이라 바로 맞음
+        time.runCurrent()
+        assertEquals(CampingStage.IDLE, vm.state.value.stage)
+        assertEquals(RestoreReport(ControlResult.Applied, ControlResult.Applied), vm.state.value.restore)
+        assertEquals(1, lag.subscribers) // 밤 감시는 끝나고 복구 감시만 남음
+
+        // SDK가 순서대로 반영한다고 가정하지 않는다: 복구 요청이 먼저, 밤 요청이 나중에 반영됨
+        runBlocking { lag.release(reversed = true) }
+        time.runCurrent()
+        assertEquals(VehicleResult.Success(24f), vehicleState().first)
+        val restore = vm.state.value.restore!!
+        assertEquals(ControlResult.Unverified, restore.temperature)
+        assertEquals(ControlResult.Unverified, restore.ambient)
+        assertTrue(restore.needsManualCheck)
+
+        vm.start() // 새 세션을 시작하면 복구 감시를 끝낸다
+        time.runCurrent()
+        assertEquals(0, lag.subscribers)
+    }
+
+    @Test
+    fun `복구 감시는 제한 시간이 지나면 구독을 해제한다`() {
+        val time = virtualTime()
+        val lag = LaggingVehicleGateway(fake)
+        val vm = viewModel(lag)
+        vm.goToBedtime()
+        vm.startNight()
+        vm.endNow()
+        time.runCurrent()
+        assertEquals(1, lag.subscribers)
+        time.pass(ai.naru.app.vehicle.ControlVerify.RESTORE_WATCH_MS + 1)
+        assertEquals(0, lag.subscribers)
+    }
+
+    @Test
+    fun `쉼표 모드가 시작되면 차박 복구 감시를 끝내 쉼표의 조명 변경을 복구 실패로 보지 않는다`() {
+        val time = virtualTime()
+        val lag = LaggingVehicleGateway(fake)
+        val ownership = ai.naru.app.session.SessionOwnershipManager()
+        val vm = CampingViewModel(lag, sitesRepo, sound, alarm, narration, voice, records, intents, speech, locationFake, clock = { now }, sessionOwnership = ownership, activeSessionStore = activeStore)
+        vm.goToBedtime()
+        vm.startNight()
+        vm.endNow()
+        time.runCurrent()
+        assertEquals(1, lag.subscribers)
+
+        assertTrue(ownership.acquire(ai.naru.app.session.SessionOwner.COMMA))
+        time.runCurrent()
+        assertEquals(0, lag.subscribers)
+        runBlocking { lag.setAmbientLight(AmbientLight(on = true, brightness = 15, colorRgb = 0xFFFFFF)) }
+        time.runCurrent()
+        assertEquals(RestoreReport(ControlResult.Applied, ControlResult.Applied), vm.state.value.restore)
     }
 }

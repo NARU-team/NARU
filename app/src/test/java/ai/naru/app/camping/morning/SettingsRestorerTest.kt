@@ -3,11 +3,15 @@ package ai.naru.app.camping.morning
 import ai.naru.app.camping.bedtime.ControlResult
 import ai.naru.app.camping.bedtime.VehicleBackup
 import ai.naru.app.vehicle.AmbientLight
+import ai.naru.app.vehicle.ControlProperty
+import ai.naru.app.vehicle.ControlTarget
+import ai.naru.app.vehicle.LaggingVehicleGateway
 import ai.naru.app.vehicle.FailureReason
 import ai.naru.app.vehicle.FakeVehicleGateway
 import ai.naru.app.vehicle.VehicleCapabilities
 import ai.naru.app.vehicle.VehicleResult
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -79,5 +83,61 @@ class SettingsRestorerTest {
         assertEquals(ControlResult.Applied, report.temperature)
         assertEquals(ControlResult.Applied, report.hvacPower)
         assertEquals(false, fake.hvacPowerOn)
+    }
+
+    @Test
+    fun `복구 요청이 3초 안에 반영되지 않으면 반영 확인 필요로 남긴다`() = runTest {
+        val vehicle = LaggingVehicleGateway(nightVehicle()).apply { holding = true }
+        val report = SettingsRestorer(vehicle).restore(original)
+        assertEquals(ControlResult.Unverified, report.temperature)
+        assertEquals(ControlResult.Unverified, report.ambient)
+        assertTrue(report.needsManualCheck)
+    }
+
+    @Test
+    fun `복구 뒤 늦게 반영되면 성공으로 고친다`() = runTest {
+        val vehicle = LaggingVehicleGateway(nightVehicle()).apply { holding = true }
+        val restorer = SettingsRestorer(vehicle)
+        val report = restorer.restore(original)
+        vehicle.release()
+
+        val fixed = restorer.recheck(original, restorer.recheck(original, report, ControlProperty.TARGET_TEMPERATURE), ControlProperty.AMBIENT_LIGHT)
+        assertEquals(RestoreReport(ControlResult.Applied, ControlResult.Applied), fixed)
+        assertFalse(fixed.needsManualCheck)
+    }
+
+    @Test
+    fun `복구 뒤 밤에 보낸 요청이 늦게 반영되어 값이 달라지면 성공을 유지하지 않는다`() = runBlocking {
+        val fake = nightVehicle()
+        val restorer = SettingsRestorer(fake)
+        val report = restorer.restore(original)
+        assertEquals(ControlResult.Applied, report.temperature)
+
+        fake.setTargetTemperature(25f) // 밤에 보낸 25°C가 복구 뒤에 반영됨
+        val nightRequests = listOf(ControlTarget.Temperature(25f))
+        val after = restorer.recheck(original, report, ControlProperty.TARGET_TEMPERATURE, nightRequests)
+        assertEquals(ControlResult.Unverified, after.temperature)
+        assertTrue(after.needsManualCheck)
+    }
+
+    @Test
+    fun `복구 뒤 세션 요청과 상관없는 값으로 바뀌면 복구 실패로 바꾸지 않는다`() = runBlocking {
+        val fake = nightVehicle()
+        val restorer = SettingsRestorer(fake)
+        val report = restorer.restore(original)
+
+        fake.setTargetTemperature(19f) // 사용자가 직접 바꿈 (세션에서 요청한 적 없는 값)
+        val after = restorer.recheck(original, report, ControlProperty.TARGET_TEMPERATURE, listOf(ControlTarget.Temperature(25f)))
+        assertEquals(ControlResult.Applied, after.temperature)
+    }
+
+    @Test
+    fun `복구 뒤 값을 읽지 못하면 결과를 바꾸지 않고, 실패·미지원 항목은 다시 보지 않는다`() = runBlocking {
+        val fake = nightVehicle()
+        val restorer = SettingsRestorer(fake)
+        val report = RestoreReport(temperature = ControlResult.Applied, ambient = ControlResult.Failed(FailureReason.CONNECTION))
+        fake.setHvacPower(false) // 꺼진 공조에서는 설정 온도를 읽지 못한다
+        assertEquals(report, restorer.recheck(original, report, ControlProperty.TARGET_TEMPERATURE))
+        assertEquals(report, restorer.recheck(original, report, ControlProperty.AMBIENT_LIGHT))
     }
 }

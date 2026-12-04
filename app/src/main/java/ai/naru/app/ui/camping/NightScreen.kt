@@ -120,6 +120,7 @@ fun NightScreen(state: CampingUiState, voiceInputAvailable: Boolean, actions: Ni
                         label = "실내",
                         value = settings?.let { "${it.targetTempC.formatTemp()}°C로 맞춰 뒀어요" } ?: "-",
                         note = state.temperatureApply?.problem("온도"),
+                        noteMuted = state.temperatureApply == ControlResult.Verifying,
                         modifier = Modifier.weight(1f),
                         trailing = if (settings != null && state.temperatureApply != ControlResult.NotSupported) {
                             {
@@ -261,6 +262,8 @@ private fun SideCard(
     value: String,
     note: String?,
     modifier: Modifier,
+    /** 경고가 아닌 안내(반영 확인 중)라 회색으로 보인다 */
+    noteMuted: Boolean = false,
     warning: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -275,7 +278,7 @@ private fun SideCard(
                     // 실패 안내는 이름 줄 옆에 붙여 줄 수를 늘리지 않는다 (카드 높이가 고정이라 줄이 늘면 잘림)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(text = label, style = SideLabelStyle, color = colors.textTertiary, maxLines = 1)
-                        note?.let { Text(text = "· $it", style = SideLabelStyle, color = colors.warningIcon, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        note?.let { Text(text = "· $it", style = SideLabelStyle, color = if (noteMuted) colors.textTertiary else colors.warningIcon, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     Text(text = value, style = SideValueStyle, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -323,6 +326,7 @@ private fun ThemeSideCard(state: CampingUiState, actions: NightScreenActions, mo
         state.lightOn -> state.lightApply?.problem("조명")
         else -> null
     }
+    val noteMuted = state.themeOn && !(state.soundOn && !state.soundPlaying) && state.lightOn && state.lightApply == ControlResult.Verifying
     // 피그마: 위 줄(아이콘 + 해변 테마 / 42분 뒤 꺼져요) → 아래 [소리] [조명] (아이콘과 같은 왼쪽 선)
     NaruCard(modifier = modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp)) {
         Column(modifier = Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
@@ -333,7 +337,7 @@ private fun ThemeSideCard(state: CampingUiState, actions: NightScreenActions, mo
                     // → 테마 이름 줄 옆에 붙여 줄 수를 늘리지 않는다 (길면 말줄임)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(text = "${settings?.theme?.themeLabel() ?: ""} 테마", style = SideLabelStyle, color = colors.textTertiary, maxLines = 1)
-                        note?.let { Text(text = "· $it", style = SideLabelStyle, color = colors.warningIcon, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        note?.let { Text(text = "· $it", style = SideLabelStyle, color = if (noteMuted) colors.textTertiary else colors.warningIcon, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     Text(text = value, style = SideValueStyle, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -399,6 +403,7 @@ private fun AssistantStrip(assistant: AssistantState, actions: AssistantActions)
 /** 옆 카드 안내 한 줄: 카드 폭이 좁아 짧게 쓴다 (자세한 안내는 제어 실패 팝업이 맡는다) */
 private fun ControlResult.problem(subject: String): String? = when (this) {
     ControlResult.Applied -> null
+    ControlResult.Verifying -> "$subject 확인 중"
     ControlResult.Unverified -> "$subject 반영 확인 필요"
     ControlResult.NotSupported -> "$subject 미지원 차량"
     is ControlResult.Failed -> "$subject 변경 실패"

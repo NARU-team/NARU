@@ -1,6 +1,8 @@
 package ai.naru.app.comma
 
 import ai.naru.app.vehicle.AmbientLight
+import ai.naru.app.vehicle.ControlTarget
+import ai.naru.app.vehicle.ControlVerifier
 import ai.naru.app.vehicle.FailureReason
 import ai.naru.app.vehicle.FakeVehicleGateway
 import ai.naru.app.vehicle.Gear
@@ -23,6 +25,7 @@ class GatewayCommaVehicleRepository(
     private val gateway: VehicleGateway,
     private val applicationScope: CoroutineScope,
 ) : VehicleRepository {
+    private val verifier = ControlVerifier(gateway)
     private val mutableState = MutableStateFlow(VehicleState())
     override val state: StateFlow<VehicleState> = mutableState
     override val isMock: Boolean = gateway is FakeVehicleGateway
@@ -205,11 +208,11 @@ class GatewayCommaVehicleRepository(
             is VehicleResult.Failure -> return set.toClimateFailure("차량 조명 변경에 실패했습니다.")
             is VehicleResult.Success -> Unit
         }
+        // SDK 성공 콜백 뒤 실제 반영이 늦을 수 있어 0.5초 간격 최대 3초 다시 조회한다. 색을 보냈으면 색까지 비교한다
+        val target = ControlTarget.Light(requested, checkColor = gatewayCapabilities.ambientColorSupported)
+        if (verifier.awaitApplied(target)) return ClimateResult.Applied(requested.brightness.toFloat())
         return when (val actual = gateway.getAmbientLight()) {
-            is VehicleResult.Success -> if (
-                actual.value.on == requested.on && actual.value.brightness == requested.brightness
-            ) ClimateResult.Applied(requested.brightness.toFloat())
-            else ClimateResult.Unknown("요청 후 실제 차량 조명 값이 일치하지 않습니다.")
+            is VehicleResult.Success -> ClimateResult.Unknown("요청 후 실제 차량 조명 값이 일치하지 않습니다.")
             is VehicleResult.Failure -> actual.toClimateFailure("변경된 차량 조명을 확인하지 못했습니다.")
         }
     }
@@ -267,12 +270,7 @@ class GatewayCommaVehicleRepository(
         } else {
             when (gateway.setHvacPower(restorePower)) {
                 is VehicleResult.Failure -> RestorationOutcome.FAILURE
-                is VehicleResult.Success -> when (val actual = gateway.getHvacPower()) {
-                    is VehicleResult.Success -> if (actual.value == restorePower) {
-                        RestorationOutcome.SUCCESS
-                    } else RestorationOutcome.MANUAL_CHECK
-                    is VehicleResult.Failure -> RestorationOutcome.UNKNOWN
-                }
+                is VehicleResult.Success -> verifiedOutcome(ControlTarget.HvacPower(restorePower))
             }
         }
 
@@ -282,12 +280,12 @@ class GatewayCommaVehicleRepository(
         } else {
             when (gateway.setAmbientLight(restoreAmbient)) {
                 is VehicleResult.Failure -> RestorationOutcome.FAILURE
-                is VehicleResult.Success -> when (val actual = gateway.getAmbientLight()) {
-                    is VehicleResult.Success -> if (actual.value == restoreAmbient) {
-                        RestorationOutcome.SUCCESS
-                    } else RestorationOutcome.MANUAL_CHECK
-                    is VehicleResult.Failure -> RestorationOutcome.UNKNOWN
-                }
+                is VehicleResult.Success -> verifiedOutcome(
+                    ControlTarget.Light(
+                        restoreAmbient,
+                        checkColor = runCatching { gateway.capabilities().ambientColorSupported }.getOrDefault(true),
+                    ),
+                )
             }
         }
 
@@ -313,6 +311,19 @@ class GatewayCommaVehicleRepository(
             climateTemperature = temperatureOutcome,
             ambientLight = ambientOutcome,
         )
+    }
+
+    /**
+     * 복구 요청 뒤 0.5초 간격 최대 3초 실제 값을 다시 조회한다.
+     * 맞으면 SUCCESS, 끝까지 다르면 MANUAL_CHECK, 끝까지 읽지 못하면 UNKNOWN (기존 판정 기준 유지).
+     */
+    private suspend fun verifiedOutcome(target: ControlTarget): RestorationOutcome {
+        if (verifier.awaitApplied(target)) return RestorationOutcome.SUCCESS
+        return when (verifier.isApplied(target)) {
+            true -> RestorationOutcome.SUCCESS
+            false -> RestorationOutcome.MANUAL_CHECK
+            null -> RestorationOutcome.UNKNOWN
+        }
     }
 
     override fun restoreClimate() {

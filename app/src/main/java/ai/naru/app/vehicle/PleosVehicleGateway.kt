@@ -6,7 +6,13 @@ import ai.pleos.playground.vehicle.api.model.capability.AccessType
 import ai.pleos.playground.vehicle.constant.area.SeatValue
 import ai.pleos.playground.vehicle.constant.control.LightSwitch
 import ai.pleos.playground.vehicle.constant.unit.TemperatureUnit
+import ai.pleos.playground.vehicle.constant.control.LightState
+import ai.pleos.playground.vehicle.listener.AmbientLightBrightnessColorListener
+import ai.pleos.playground.vehicle.listener.AmbientLightBrightnessListener
 import ai.pleos.playground.vehicle.listener.EvBatteryStateOfChargeListener
+import ai.pleos.playground.vehicle.listener.HvacPowerStateListener
+import ai.pleos.playground.vehicle.listener.HvacTemperatureListener
+import ai.pleos.playground.vehicle.listener.LightStateListener
 import android.car.Car
 import android.car.VehiclePropertyIds
 import android.car.hardware.CarPropertyValue
@@ -92,6 +98,68 @@ class PleosVehicleGateway(context: Context) : VehicleGateway, ReadOnlyCarPropert
         evBattery.registerEvBatteryStateOfCharge(listener)
         awaitClose { evBattery.unregisterEvBatteryStateOfCharge(listener) }
     }.distinctUntilChanged()
+
+    /**
+     * 공조·조명 변경 구독 (sdk-src Vehicle-2.3.2 HVAC.registerHvacTemperature·registerHvacPowerState,
+     * Light.registerAmbientLight{Brightness,BrightnessColor,State}Listener). 수집이 끝나면 모두 해제한다.
+     */
+    override val controlChanges: Flow<ControlProperty> = callbackFlow {
+        val hvacArea = requireHvacPowerArea()
+        val lightArea = requireAmbientArea()
+        val temperature = object : HvacTemperatureListener {
+            override fun onHvacTemperatureUpdated(value: Float?) {
+                Log.d(TAG, "구독 이벤트: 설정 온도 $value")
+                trySend(ControlProperty.TARGET_TEMPERATURE)
+            }
+            override fun onFailed(e: Exception) = Log.w(TAG, "설정 온도 구독 실패", e).let { }
+        }
+        val power = object : HvacPowerStateListener {
+            override fun onHvacPowerStateUpdated(value: Boolean?) {
+                Log.d(TAG, "구독 이벤트: 공조 전원 $value")
+                trySend(ControlProperty.HVAC_POWER)
+            }
+            override fun onFailed(e: Exception) = Log.w(TAG, "공조 전원 구독 실패", e).let { }
+        }
+        val brightness = object : AmbientLightBrightnessListener {
+            override fun onBrightnessUpdated(value: Int?) {
+                Log.d(TAG, "구독 이벤트: 조명 밝기 $value")
+                trySend(ControlProperty.AMBIENT_LIGHT)
+            }
+            override fun onFailed(e: Exception) = Log.w(TAG, "조명 밝기 구독 실패", e).let { }
+        }
+        val color = object : AmbientLightBrightnessColorListener {
+            override fun onBrightnessColorUpdated(value: Int?) {
+                Log.d(TAG, "구독 이벤트: 조명 색 ${value?.let { Integer.toHexString(it) }}")
+                trySend(ControlProperty.AMBIENT_LIGHT)
+            }
+            override fun onFailed(e: Exception) = Log.w(TAG, "조명 색 구독 실패", e).let { }
+        }
+        val state = object : LightStateListener {
+            override fun onLightStateUpdated(value: LightState?) {
+                Log.d(TAG, "구독 이벤트: 조명 상태 $value")
+                trySend(ControlProperty.AMBIENT_LIGHT)
+            }
+            override fun onFailed(e: Exception) = Log.w(TAG, "조명 상태 구독 실패", e).let { }
+        }
+        hvac.registerHvacTemperature(DRIVER_AREA, temperature)
+        hvacArea?.let { hvac.registerHvacPowerState(it, power) }
+        lightArea?.let {
+            light.registerAmbientLightBrightnessListener(it, brightness)
+            light.registerAmbientLightBrightnessColorListener(it, color)
+            light.registerAmbientLightStateListener(it, state)
+        }
+        Log.d(TAG, "공조·조명 구독 등록 (전원 영역=${hvacArea != null}, 조명 영역=${lightArea != null})")
+        awaitClose {
+            hvac.unregisterHvacTemperature(DRIVER_AREA, temperature)
+            hvacArea?.let { hvac.unregisterHvacPowerState(it, power) }
+            lightArea?.let {
+                light.unregisterAmbientLightBrightnessListener(it, brightness)
+                light.unregisterAmbientLightBrightnessColorListener(it, color)
+                light.unregisterAmbientLightStateListener(it, state)
+            }
+            Log.d(TAG, "공조·조명 구독 해제")
+        }
+    }
 
     override suspend fun capabilities(): VehicleCapabilities {
         cachedCapabilities?.let { return it }

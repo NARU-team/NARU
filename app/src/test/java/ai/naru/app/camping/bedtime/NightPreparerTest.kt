@@ -29,7 +29,9 @@ class NightPreparerTest {
         val result = NightPreparer(fake).prepare(settings)
 
         assertEquals(VehicleBackup(targetTempC = 22f, ambient = originalAmbient, hvacPowerOn = true), result.backup)
-        assertEquals(ControlResult.Applied, result.temperature)
+        // prepare는 요청까지만 하고, 반영 확인은 따로 한다
+        assertEquals(ControlResult.Verifying, result.temperature)
+        assertEquals(ControlResult.Applied, NightPreparer(fake).verifyTemperature(24f))
         assertEquals(VehicleResult.Success(24f), fake.getTargetTemperature())
     }
 
@@ -66,7 +68,8 @@ class NightPreparerTest {
 
         assertEquals(false, result.backup.hvacPowerOn)
         assertEquals(22f, result.backup.targetTempC)
-        assertEquals(ControlResult.Applied, result.temperature)
+        assertEquals(ControlResult.Verifying, result.temperature)
+        assertEquals(ControlResult.Applied, NightPreparer(fake).verifyTemperature(24f))
         assertEquals(true, fake.hvacPowerOn)
     }
 

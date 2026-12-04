@@ -105,6 +105,7 @@ fun RestoreSummary(report: RestoreReport) {
 
 private fun ControlResult.restoreNotice(subject: String): String = when (this) {
     ControlResult.Applied -> "$subject 복구 완료"
+    ControlResult.Verifying -> "$subject: 되돌리는 중이에요."
     ControlResult.Unverified -> "$subject: 되돌리기를 요청했지만 반영을 확인하지 못했어요."
     ControlResult.NotSupported -> "$subject: 이 차량은 제어를 지원하지 않아요. 직접 확인해 주세요."
     is ControlResult.Failed -> "$subject: 되돌리지 못했어요. 차량에서 직접 조절해 주세요."
